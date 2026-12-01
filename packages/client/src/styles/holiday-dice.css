@@ -105,15 +105,6 @@
 .die__pip--on {
   background: radial-gradient(circle at 38% 30%, var(--die-pip2), var(--die-pip) 76%);
 }
-/* A scoring pip lights up — and a light pip on a light skin disappears: the
-   golden acorn, heart and ornament scored as pale dots on pale gold, near
-   1.2:1 against the body. Every lit pip is therefore rimmed in the skin's own
-   dark pip colour, inside its glow, as the beach ball's and pumpkin's always
-   were; those two were the ones that stayed readable on gold. Measured with
-   ?dice-review. */
-.die--shaped {
-  --lit-rim: 0.026em;
-}
 
 /* Pumpkin: wide and squat, so the face spans the front three lobes. The pips
    are carved — little triangles — and light up like a candle when they score. */
@@ -173,7 +164,7 @@
 .die--shape-ornament.die--locked .die__pip--on {
   background: radial-gradient(circle at 45% 40%, #fff 0 30%, #fff1b0 58%, #ffc94a);
   box-shadow:
-    0 0 0 var(--lit-rim) var(--die-pip),
+    0 0 0 0.012em rgba(70, 0, 12, 0.7),
     0 0 0.06em 0.01em rgba(255, 226, 140, 0.95);
 }
 
@@ -213,7 +204,6 @@
   background: radial-gradient(circle at 40% 35%, #fff 0 28%, #ff9ad5 60%, #c2187a);
   box-shadow:
     0 0 0 0.02em #fff,
-    0 0 0 calc(0.02em + var(--lit-rim)) var(--die-pip),
     0 0 0.07em rgba(255, 120, 200, 0.95);
 }
 
@@ -231,9 +221,7 @@
 }
 .die--shape-heart.die--locked .die__pip--on {
   background: radial-gradient(circle at 40% 35%, #fff 0 30%, #ffe08a 62%, #f0a81a);
-  box-shadow:
-    0 0 0 var(--lit-rim) var(--die-pip),
-    0 0 0.07em rgba(255, 220, 120, 0.95);
+  box-shadow: 0 0 0.07em rgba(255, 220, 120, 0.95);
 }
 
 /* Pot of gold: the pips are on the pot, below the heap of coins. */
@@ -246,9 +234,7 @@
 }
 .die--shape-pot-of-gold.die--locked .die__pip--on {
   background: radial-gradient(circle at 40% 35%, #f4fff0 0 26%, #7ee08a 60%, #23943a);
-  box-shadow:
-    0 0 0 var(--lit-rim) var(--die-pip),
-    0 0 0.07em rgba(110, 230, 130, 0.95);
+  box-shadow: 0 0 0.07em rgba(110, 230, 130, 0.95);
 }
 
 /* Acorn: the nut narrows to a point, so the face is the wide part under the
@@ -262,9 +248,22 @@
 }
 .die--shape-acorn.die--locked .die__pip--on {
   background: radial-gradient(circle at 40% 35%, #fff8e0 0 26%, #ffc85a 60%, #d9731a);
+  box-shadow: 0 0 0.07em rgba(255, 190, 80, 0.95);
+}
+
+/* Dark lit pips (DIE_LIT_VAR "dark", the pale gold skins). Every shape above
+   lights a scoring pip by turning it pale, and pale on pale gold disappeared:
+   the golden acorn's measured 1.2:1 against its body. A dark rim fixed the
+   contrast but fattened every pip until a 6 ran together. So these keep the
+   skin's own dark pip, at its own size, and light a warm halo behind it: the
+   value reads exactly as it does at rest, and the glow says it scored. After
+   the shape rules, and one class more specific, so it wins. Measured with
+   ?dice-review. */
+.die--shaped.die--lit-dark.die--locked .die__pip--on {
+  background: radial-gradient(circle at 38% 30%, #a2561a, var(--die-pip) 72%);
   box-shadow:
-    0 0 0 var(--lit-rim) var(--die-pip),
-    0 0 0.07em rgba(255, 190, 80, 0.95);
+    0 0 0.05em 0.012em rgba(255, 244, 200, 0.95),
+    0 0 0.12em 0.02em rgba(255, 196, 70, 0.75);
 }
 
 /* Gift box: the face is the box under the lid; the middle column falls on the

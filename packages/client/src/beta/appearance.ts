@@ -1,6 +1,7 @@
 import type { CSSProperties } from "react";
 import {
   DICE_SKINS,
+  DIE_LIT_VAR,
   DIE_SHAPE_VAR,
   TABLE_THEMES,
   diceSkinVars,
@@ -169,6 +170,7 @@ export function appearanceVars(a: Appearance): CSSProperties {
         "--die-lip": "#ac8e56",
         // The sample sets are cubes, and must say so: see diceSkinVars.
         [DIE_SHAPE_VAR]: "cube",
+        [DIE_LIT_VAR]: "light",
       };
   const table = TABLE_THEMES.find((c) => c.id === a.table)?.vars ?? {
     "--felt-1": a.table === "afterhours" ? "#262b58" : "#10523f",

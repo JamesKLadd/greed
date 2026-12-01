@@ -52,12 +52,24 @@ export function isDieShape(value: unknown): value is DieShape {
   return DIE_SHAPES.some((shape) => shape === value);
 }
 
+/**
+ * How a skin's pips look when they score, carried beside its shape for the
+ * same reason (see DIE_SHAPE_VAR): "light" (the default) turns them into
+ * glowing pale dots; "dark" keeps them the skin's own dark pips and lights a
+ * glow around them. Pale-on-pale vanished on the gold skins — the golden
+ * acorn's lit pip measured 1.2:1 against its body — and a dark rim to fix it
+ * thickened every pip until a 6 ran together.
+ */
+export const DIE_LIT_VAR = "--dice-lit";
+
 export interface Cosmetic {
   id: string;
   name: string;
   vars: Record<string, string>;
   /** Dice only: the body the dice are cast in (omit for the usual cube). */
   shape?: DieShape;
+  /** Dice only: "dark" where pale scoring pips would vanish (see DIE_LIT_VAR). */
+  litPips?: "dark";
   /** Human-readable unlock requirement (omit for always-available items). */
   requirement?: string;
   /** True when the profile has earned it (omit => free from the start). */
@@ -466,6 +478,7 @@ export const DICE_SKINS: Cosmetic[] = [
     id: "gold-disco-ball",
     name: "Golden Mirror Ball",
     shape: "disco-ball",
+    litPips: "dark",
     requirement: "Win the New Year's Daily or Weekly",
     unlock: (p) => p.achievements.includes("newyear-champion"),
     vars: {
@@ -481,6 +494,7 @@ export const DICE_SKINS: Cosmetic[] = [
     id: "gold-heart",
     name: "Golden Heart",
     shape: "heart",
+    litPips: "dark",
     requirement: "Win the Valentine's Daily or Weekly",
     unlock: (p) => p.achievements.includes("valentines-champion"),
     vars: {
@@ -496,6 +510,7 @@ export const DICE_SKINS: Cosmetic[] = [
     id: "gold-pot",
     name: "Solid Gold Pot",
     shape: "pot-of-gold",
+    litPips: "dark",
     requirement: "Win the St. Patrick's Daily or Weekly",
     unlock: (p) => p.achievements.includes("stpatricks-champion"),
     vars: {
@@ -541,6 +556,7 @@ export const DICE_SKINS: Cosmetic[] = [
     id: "gold-acorn",
     name: "Golden Acorn",
     shape: "acorn",
+    litPips: "dark",
     requirement: "Win the Thanksgiving Daily or Weekly",
     unlock: (p) => p.achievements.includes("thanksgiving-champion"),
     vars: {
@@ -556,6 +572,7 @@ export const DICE_SKINS: Cosmetic[] = [
     id: "gold-ornament",
     name: "Golden Ornament",
     shape: "ornament",
+    litPips: "dark",
     requirement: "Win the Christmas Daily or Weekly",
     unlock: (p) => p.achievements.includes("christmas-champion"),
     vars: {
@@ -1055,7 +1072,12 @@ export function isUnlocked(item: Cosmetic, profile: Profile): boolean {
  * around it.
  */
 export function diceSkinVars(skin: Cosmetic): CSSProperties {
-  return { ...skin.vars, [DIE_SHAPE_VAR]: skin.shape ?? "cube" } as CSSProperties;
+  return {
+    ...skin.vars,
+    [DIE_SHAPE_VAR]: skin.shape ?? "cube",
+    // Stated by every skin too, so a nested die never inherits it.
+    [DIE_LIT_VAR]: skin.litPips ?? "light",
+  } as CSSProperties;
 }
 
 function find(list: Cosmetic[], id: string): Cosmetic {

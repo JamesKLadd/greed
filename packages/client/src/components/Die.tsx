@@ -8,7 +8,7 @@ import {
 } from "react";
 import type { DieValue } from "@greed/core";
 import { useT } from "../i18n/i18n.js";
-import { DIE_SHAPE_VAR, isDieShape, type DieShape } from "../game/cosmetics.js";
+import { DIE_LIT_VAR, DIE_SHAPE_VAR, isDieShape, type DieShape } from "../game/cosmetics.js";
 import { DieShell, HeldCharm } from "./DieShell.js";
 
 // Pip positions on a 3x3 grid (index = row * 3 + col).
@@ -160,9 +160,11 @@ interface DieProps {
  * whenever the turn moves — and before paint, so a die never shows a frame as
  * the wrong shape.
  */
-function useSkinShape(inline: boolean): [RefObject<HTMLElement>, DieShape] {
+function useSkinShape(inline: boolean): [RefObject<HTMLElement>, DieShape, boolean] {
   const ref = useRef<HTMLElement>(null);
   const [shape, setShape] = useState<DieShape>("cube");
+  // Whether its scoring pips stay dark (DIE_LIT_VAR), read in the same pass.
+  const [litDark, setLitDark] = useState(false);
   // No dependency list on purpose: the skin lives in the DOM, not in props, so
   // there is nothing to list. It settles in one pass — an unchanged shape
   // returns the same state, which React does not re-render for.
@@ -173,8 +175,9 @@ function useSkinShape(inline: boolean): [RefObject<HTMLElement>, DieShape] {
     const read = getComputedStyle(el).getPropertyValue(DIE_SHAPE_VAR).trim();
     const next = isDieShape(read) ? read : "cube";
     setShape((prev) => (prev === next ? prev : next));
+    setLitDark(getComputedStyle(el).getPropertyValue(DIE_LIT_VAR).trim() === "dark");
   });
-  return [ref, inline ? "cube" : shape];
+  return [ref, inline ? "cube" : shape, !inline && litDark];
 }
 
 function Face({ value, className = "" }: { value: number; className?: string }) {
@@ -204,7 +207,7 @@ export function Die({
 }: DieProps) {
   const t = useT();
   const [shown, setShown] = useState<number>(value);
-  const [ref, shape] = useSkinShape(inline);
+  const [ref, shape, litDark] = useSkinShape(inline);
   const shaped = shape !== "cube";
   // A shaped die is a token that spins in place: it shows one face, like the
   // flat die, rather than turning a cube to bring a new face up.
@@ -287,6 +290,7 @@ export function Die({
     // included: the token is the whole point of the skin.
     dimensional || shaped ? "die--3d" : "",
     shaped ? `die--shaped die--shape-${shape}` : "",
+    shaped && litDark ? "die--lit-dark" : "",
     locked ? "die--locked" : "",
     rolling ? "die--rolling" : "",
     dim ? "die--dim" : "",
