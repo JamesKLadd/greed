@@ -123,6 +123,9 @@ const CastReview = import.meta.env.DEV
 const HatReview = import.meta.env.DEV
   ? lazy(() => import("./dev/characterPilot/HatReview.js"))
   : null;
+const DiceReview = import.meta.env.DEV
+  ? lazy(() => import("./dev/diceReview/DiceReview.js"))
+  : null;
 const SupportReview = import.meta.env.DEV
   ? lazy(() => import("./dev/supportReview/SupportReview.js"))
   : null;
@@ -333,6 +336,13 @@ export function App() {
     return (
       <Suspense fallback={<p>Opening supporting-screen review…</p>}>
         <SupportReview />
+      </Suspense>
+    );
+  }
+  if (DiceReview && new URLSearchParams(window.location.search).has("dice-review")) {
+    return (
+      <Suspense fallback={<p>Opening dice review…</p>}>
+        <DiceReview />
       </Suspense>
     );
   }

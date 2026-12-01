@@ -177,6 +177,9 @@ build on every push. Node 20.
   property (`diceSkinVars`), and `Die.tsx` reads it back off the cascade. Every
   skin states its shape, cubes included, or a nested cube inherits a pumpkin.
   Shaped dice draw inside the cube's 1em square, so they never move layout.
+  A scoring (lit) pip is rimmed in the skin's own `--die-pip` (`--lit-rim`), or
+  pale pips vanish on the gold skins; check every shaped skin, resting and
+  scoring, at `?dice-review`.
 
 - Roll statistics (`bots/src/throwStats.ts`, `server/src/rollStats.ts`): every
   throw a player makes, kept ROLL_DATA_DAYS (100) in `roll_games` — one row per
