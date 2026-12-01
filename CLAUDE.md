@@ -207,7 +207,10 @@ build on every push. Node 20.
   report (`/api/stats/user`, `/api/stats/accounts` for the name suggestions),
   both behind the same admin check. Run files are written after the move that
   finished them returns, so integration tests `await statsSettled()` before
-  `TRUNCATE users` — without it the two race into a deadlock.
+  `TRUNCATE users` — without it the two race into a deadlock. `fileQuietly`
+  starts that work on `setImmediate`, never inline: filing replays the whole
+  run, and done before the reply it froze the run-ending throw — a turn-10
+  bust — before the dice rolled, giving the result away.
 
 ## Deploying — both halves ship on a push to `main`
 

@@ -301,9 +301,26 @@ export async function recordRollRun(
 /** Statistics writes still in flight; see `statsSettled`. */
 const pending = new Set<Promise<void>>();
 
-/** Fire-and-forget wrapper: statistics must never fail the thing being measured. */
+/**
+ * Fire-and-forget wrapper: statistics must never fail the thing being measured
+ * — nor slow it down.
+ *
+ * The work starts on the next turn of the event loop, not here. Filing a run
+ * replays it and scores every throw and decision against the odds model, the
+ * heaviest sums the server does, and all of it ran synchronously up to the
+ * first await — which, called after a challenge commit, was BEFORE the move's
+ * reply went out. Only the move that ends a run files one, and the client
+ * starts the dice tumbling when the reply lands, so on Render's sliver of a
+ * CPU a final throw sat frozen before it rolled. A bust on turn 10 is the one
+ * throw that ends a run: the pause told the player the result before the dice
+ * did. setImmediate runs after the reply has been written.
+ *
+ * Registered in `pending` straight away all the same, so `statsSettled` still
+ * waits for a job that has not started yet.
+ */
 export function fileQuietly(what: string, work: () => Promise<void>): void {
-  const job = work()
+  const job = new Promise<void>((resolve) => setImmediate(resolve))
+    .then(work)
     .catch((err) => console.error(`[roll stats] could not record ${what}:`, (err as Error).message))
     .finally(() => pending.delete(job));
   pending.add(job);
