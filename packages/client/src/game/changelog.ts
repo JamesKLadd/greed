@@ -24,6 +24,13 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: "0.8.6",
+    date: "2026-12-02",
+    notes: [
+      "Luck in statistical data is now scored by how likely each roll's outcome was, from -50 for the worst thing the dice could have done to +50 for the best, so rare good and rare bad rolls count equally. Past games have been rescored the same way",
+    ],
+  },
+  {
     version: "0.8.5",
     date: "2026-10-15",
     notes: [
