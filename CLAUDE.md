@@ -198,9 +198,13 @@ build on every push. Node 20.
   divide by `decGames`, since rows from before decisions were kept have none.
   A tally field added later is backfilled from each row's stored throws in
   `migrateRollStats` (`THROW_BACKFILLS`, keyed on the field being absent),
-  never left at zero: zero reads as "never happened". Luck is shown PER THROW
-  with a verdict against its own spread (`vGain`, from `gainVariance`), never
-  as a bare total: a total grows with the throw count whatever the dice do.
+  never left at zero: zero reads as "never happened". Luck is a SCORE, not
+  points: `luckScore` ranks each throw among everything its dice could have
+  done (bust worst; then points; hot dice break ties), mid-rank less ½, ×100 —
+  −50..+50, exactly zero on average, equally rare outcomes equally weighted.
+  Points-over-expected was lopsided (a bust cost ~200, five of a kind earned
+  ~800). Summed as `luckQ`, judged against `vLuckQ` ((1 − Σp³)/12 per throw),
+  shown PER THROW with a verdict, never as a bare total.
   `dice_audit` holds every die thrown at a table, bots' included, once per game.
   The all-players view is granted by account id in `stats_admins` (snapshot of
   James and Jimmy), never by name. That view can also open one account's own

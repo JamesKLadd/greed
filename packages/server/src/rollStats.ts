@@ -37,6 +37,7 @@ import {
   encodeThrows,
   hotRethrowTally,
   gainVarianceTally,
+  luckTally,
   gamesCsv,
   isStatsMode,
   rollGameFromState,
@@ -155,9 +156,9 @@ export async function migrateRollStats(): Promise<void> {
 /**
  * Tally fields that joined after games were already filed, each with how to
  * work it out from a row's stored throws: super busts after hot dice (n5h,
- * with its siblings), and the spread luck is judged against (vGain). Left
- * absent they would sum as zero — "never busted on hot dice", or a luck total
- * with nothing to measure it by — beside the new games that do count them.
+ * with its siblings), the points spread (vGain), and luck scores with their
+ * spread (luckQ, vLuckQ). Left absent they would sum as zero — "never busted
+ * on hot dice", or no luck at all — beside the new games that do count them.
  */
 const THROW_BACKFILLS: readonly {
   field: string;
@@ -165,6 +166,7 @@ const THROW_BACKFILLS: readonly {
 }[] = [
   { field: "n5h", fill: hotRethrowTally },
   { field: "vGain", fill: gainVarianceTally },
+  { field: "luckQ", fill: luckTally },
 ];
 
 /**
@@ -464,7 +466,12 @@ async function sumTally(
   return { tally, players: Number(rows[0]?.player_count) || 0 };
 }
 
-const LUCK = `((tally ->> 'gain')::float8 - (tally ->> 'eGain')::float8)`;
+/**
+ * A game's luck: its throws' luck scores summed (luckScore in throwStats.ts,
+ * -50..+50 a throw). Once points over expectation, which a single big hand
+ * could swing by ten times what a bust could cost.
+ */
+const LUCK = `(tally ->> 'luckQ')::float8`;
 
 export async function rollSummary(
   view: StatsView,

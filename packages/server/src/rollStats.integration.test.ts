@@ -395,5 +395,8 @@ describe.skipIf(!process.env.CHALLENGE_TEST_DATABASE_URL)("roll statistics (Post
     expect(t.b5).toBe(2);
     // The spread luck is judged by is filled in from the same throws.
     expect(t.vGain).toBeGreaterThan(0);
+    // And the luck scores: three throws, a bust among them, so below zero.
+    expect(t.vLuckQ).toBeGreaterThan(0);
+    expect(t.luckQ).toBeLessThan(0);
   });
 });

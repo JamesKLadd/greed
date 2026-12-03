@@ -1003,9 +1003,9 @@ export const en = {
   "rollData.points.perThrow": "Points per throw",
   "rollData.points.expectedPerThrow": "Expected per throw",
   "rollData.points.luck": "Luck per throw",
-  "rollData.points.luckTotal": "{points} points in total",
+  "rollData.points.luckBeat": "Average throw beat {pct} of outcomes",
   "rollData.points.note":
-    "Luck is what each throw added, minus what the same throw was worth on average. Fair dice keep it near zero, and the total wanders further the more throws there are, so it is shown per throw, with a verdict that says whether it is further from zero than chance usually takes it.",
+    "Luck scores each throw by how it ranked among everything its dice could have done, from −50 for the worst to +50 for the best, 0 in the middle. It goes by chance, not points: a bust as rare as 1 in 13 costs exactly what a result as good as 1 in 13 earns. Fair dice keep it near zero, and the verdict says whether it is further from zero than chance usually takes it.",
   "rollData.risk.title": "Risk",
   "rollData.risk.avgRisk": "Average bust chance when rolling again",
   "rollData.risk.volBust": "Rolls again that busted",
@@ -1063,9 +1063,9 @@ export const en = {
   "rollData.luckChart.titleAll": "Luck by day",
   "rollData.luckChart.value": "Luck",
   "rollData.luckChart.note":
-    "A running total of the points your throws scored above or below what the same throws were worth on average. Above zero, the dice have been kind.",
+    "A running total of your throws' luck scores: each throw counts from −50 to +50 by how it ranked among everything its dice could have done. Above zero, the dice have been kind.",
   "rollData.luckChart.noteAll":
-    "Each day's average per game: points scored above or below what the same throws were worth on average. Fair dice keep it close to zero.",
+    "Each day's average luck per game: every throw scored from −50 to +50 by how it ranked among everything its dice could have done. Fair dice keep it close to zero.",
   "rollData.luckChart.aria":
     "{title}: {count} points, ending at {value}. Use the arrow keys to read each point.",
   "rollData.decisions.title": "Decisions",
@@ -2497,9 +2497,9 @@ export const es: Record<MsgKey, string> = {
   "rollData.points.perThrow": "Puntos por tirada",
   "rollData.points.expectedPerThrow": "Esperado por tirada",
   "rollData.points.luck": "Suerte por tirada",
-  "rollData.points.luckTotal": "{points} puntos en total",
+  "rollData.points.luckBeat": "La tirada media superó el {pct} de los resultados",
   "rollData.points.note":
-    "La suerte es lo que sumó cada tirada menos lo que esa misma tirada valía de media. Con dados justos se queda cerca de cero, y el total se aleja más cuantas más tiradas hay; por eso se muestra por tirada, con un veredicto que dice si se aleja de cero más de lo que suele hacerlo el azar.",
+    "La suerte puntúa cada tirada según su puesto entre todo lo que podían hacer sus dados, de −50 para la peor a +50 para la mejor, 0 en el medio. Va por probabilidad, no por puntos: una pasada tan rara como 1 de cada 13 resta exactamente lo que suma un resultado tan bueno como 1 de cada 13. Con dados justos se queda cerca de cero, y el veredicto dice si se aleja de cero más de lo que suele hacerlo el azar.",
   "rollData.risk.title": "Riesgo",
   "rollData.risk.avgRisk": "Probabilidad media de fallo al volver a tirar",
   "rollData.risk.volBust": "Nuevas tiradas que fallaron",
@@ -2557,9 +2557,9 @@ export const es: Record<MsgKey, string> = {
   "rollData.luckChart.titleAll": "Suerte por día",
   "rollData.luckChart.value": "Suerte",
   "rollData.luckChart.note":
-    "Un total acumulado de los puntos que tus tiradas sumaron por encima o por debajo de lo que esas mismas tiradas valían de media. Por encima de cero, los dados te han tratado bien.",
+    "Un total acumulado de la suerte de tus tiradas: cada una cuenta de −50 a +50 según su puesto entre todo lo que podían hacer sus dados. Por encima de cero, los dados te han tratado bien.",
   "rollData.luckChart.noteAll":
-    "La media de cada día por partida: puntos sumados por encima o por debajo de lo que esas mismas tiradas valían de media. Con dados justos se queda cerca de cero.",
+    "La suerte media de cada día por partida: cada tirada puntuada de −50 a +50 según su puesto entre todo lo que podían hacer sus dados. Con dados justos se queda cerca de cero.",
   "rollData.luckChart.aria":
     "{title}: {count} puntos, terminando en {value}. Usa las flechas para leer cada punto.",
   "rollData.decisions.title": "Decisiones",
@@ -3990,9 +3990,9 @@ export const fr: Record<MsgKey, string> = {
   "rollData.points.perThrow": "Points par lancer",
   "rollData.points.expectedPerThrow": "Attendu par lancer",
   "rollData.points.luck": "Chance par lancer",
-  "rollData.points.luckTotal": "{points} points au total",
+  "rollData.points.luckBeat": "Le lancer moyen a battu {pct} des résultats",
   "rollData.points.note":
-    "La chance, c’est ce que chaque lancer a rapporté moins ce que ce même lancer valait en moyenne. Avec des dés équitables, elle reste proche de zéro, et le total s’en éloigne d’autant plus qu’il y a de lancers : elle est donc affichée par lancer, avec un verdict qui dit si elle s’éloigne de zéro plus que le hasard ne le fait d’habitude.",
+    "La chance note chaque lancer selon son rang parmi tout ce que ses dés pouvaient faire, de −50 pour le pire à +50 pour le meilleur, 0 au milieu. Elle suit les probabilités, pas les points : un raté aussi rare qu’une fois sur 13 coûte exactement ce que rapporte un résultat aussi bon qu’une fois sur 13. Avec des dés équitables, elle reste proche de zéro, et le verdict dit si elle s’en éloigne plus que le hasard ne le fait d’habitude.",
   "rollData.risk.title": "Risque",
   "rollData.risk.avgRisk": "Risque moyen de raté en relançant",
   "rollData.risk.volBust": "Relances ratées",
@@ -4050,9 +4050,9 @@ export const fr: Record<MsgKey, string> = {
   "rollData.luckChart.titleAll": "Chance par jour",
   "rollData.luckChart.value": "Chance",
   "rollData.luckChart.note":
-    "Un total cumulé des points que vos lancers ont rapportés au-dessus ou au-dessous de ce que ces mêmes lancers valaient en moyenne. Au-dessus de zéro, les dés ont été cléments.",
+    "Un total cumulé de la chance de vos lancers : chacun compte de −50 à +50 selon son rang parmi tout ce que ses dés pouvaient faire. Au-dessus de zéro, les dés ont été cléments.",
   "rollData.luckChart.noteAll":
-    "La moyenne de chaque jour par partie : points marqués au-dessus ou au-dessous de ce que ces mêmes lancers valaient en moyenne. Des dés équitables la gardent près de zéro.",
+    "La chance moyenne de chaque jour par partie : chaque lancer noté de −50 à +50 selon son rang parmi tout ce que ses dés pouvaient faire. Des dés équitables la gardent près de zéro.",
   "rollData.luckChart.aria":
     "{title} : {count} points, pour finir à {value}. Utilisez les flèches pour lire chaque point.",
   "rollData.decisions.title": "Décisions",

@@ -94,7 +94,7 @@ function deviceData(days: StatsWindow): Data {
       series: games.map((g, i) => ({
         at: g.playedAt,
         score: g.finished ? g.score : null,
-        luck: tallies[i].gain - tallies[i].eGain,
+        luck: tallies[i].luckQ,
         games: 1,
       })),
     },
@@ -490,26 +490,23 @@ function Report({
   const ids = useId();
   const ratio = (a: number, b: number) => (b > 0 ? a / b : 0);
   const p = (a: number, b: number) => (b > 0 ? pct.format(a / b) : "—");
-  const signed = (v: number) => {
-    const r = Math.round(v);
-    return (r > 0 ? "+" : r < 0 ? "−" : "") + n(Math.abs(r));
-  };
-  const luckPoints = tl.gain - tl.eGain;
+  // Luck scores (luckScore in throwStats.ts): -50..+50 a throw, by where each
+  // outcome ranked among everything its dice could have done.
+  const luck = tl.luckQ;
   /**
    * Luck as a total grows with the number of throws whether or not anything is
-   * unusual — −11,700 over twenty thousand throws is half a point a throw — so
-   * it is shown per throw, and judged against its own spread: the square root
-   * of every throw's variance (vGain), the same two-standard-deviation line the
-   * odds table uses. A server from before vGain sends none, and then there is
-   * no verdict rather than a wrong one.
+   * unusual, so it is shown per throw, and judged against its own spread: the
+   * square root of every throw's luck-score variance (vLuckQ), the same
+   * two-standard-deviation line the odds table uses. A server from before luck
+   * scores sends none, and then there is no verdict rather than a wrong one.
    */
   const luckVerdict: "good" | "bad" | "normal" | "few" | null =
-    tl.vGain > 0
+    tl.vLuckQ > 0
       ? tl.throws < MIN_CHANCES
         ? "few"
-        : Math.abs(luckPoints) < LUCK_Z * Math.sqrt(tl.vGain)
+        : Math.abs(luck) < LUCK_Z * Math.sqrt(tl.vLuckQ)
           ? "normal"
-          : luckPoints > 0
+          : luck > 0
             ? "good"
             : "bad"
       : null;
@@ -694,8 +691,15 @@ function Report({
             },
             {
               label: "rollData.points.luck",
-              value: signedDec(ratio(luckPoints, tl.throws)),
-              sub: t("rollData.points.luckTotal", { points: signed(luckPoints) }),
+              // A server from before luck scores sends none: say nothing
+              // rather than a confident 0.
+              value: tl.vLuckQ > 0 ? signedDec(ratio(luck, tl.throws)) : "—",
+              sub:
+                tl.vLuckQ > 0
+                  ? t("rollData.points.luckBeat", {
+                      pct: pct.format(0.5 + ratio(luck, tl.throws) / 100),
+                    })
+                  : undefined,
               verdict: luckVerdict && <LuckVerdict luck={luckVerdict} />,
             },
           ]}

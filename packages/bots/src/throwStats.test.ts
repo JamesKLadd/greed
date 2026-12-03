@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { runPosition, type RunMove } from "@greed/core";
+import { runPosition, scoreRoll, type DieValue, type RunMove } from "@greed/core";
 import { rollModel, rollStats } from "./probabilities.js";
 import {
   ROLL_DATA_DAYS,
@@ -11,6 +11,8 @@ import {
   gamesCsv,
   hotRethrowTally,
   gainVariance,
+  luckScore,
+  luckVariance,
   oddsComparisons,
   rollGameFromState,
   tallyGame,
@@ -332,6 +334,64 @@ describe("luck and its spread", () => {
     // Fixed seeds, so this is one draw, not a flaky one: about six thousand
     // throws whose luck must sit inside four standard deviations of zero. A
     // bias of a point a throw would put it near six.
+    expect(variance).toBeGreaterThan(0);
+    expect(Math.abs(luck / Math.sqrt(variance))).toBeLessThan(4);
+  });
+});
+
+describe("luck scores", () => {
+  const throwOf = (held: string, faces: string, gain: number) => ({ held, faces, gain });
+
+  it("score a throw by its odds, not its points: equally rare is equally lucky", () => {
+    // A bust on a fresh five happens 7.7% of the time: half of that below the
+    // middle, so about -46.
+    expect(luckScore(throwOf("", "22346", 0))).toBeCloseTo((0.0772 / 2 - 0.5) * 100, 1);
+    // One die: bust 4 in 6, a 5 one in 6, a 1 one in 6.
+    expect(luckScore(throwOf("1155", "3", 0))).toBeCloseTo(-16.67, 1);
+    expect(luckScore(throwOf("1155", "5", 50))).toBeCloseTo(25, 1);
+    expect(luckScore(throwOf("1155", "1", 100))).toBeCloseTo(41.67, 1);
+    // Five of a kind on a fresh five is as good as it gets.
+    expect(luckScore(throwOf("", "11111", 1000))).toBeGreaterThan(49.9);
+  });
+
+  it("average exactly zero from any position, and stay within -50..+50", () => {
+    // Held dice that cannot be finished into a straight or five of a kind, so
+    // the points a throw adds are just what its own dice score.
+    for (const held of ["", "155", "1155", "1115", "556"]) {
+      const k = 5 - held.length;
+      let mean = 0;
+      let count = 0;
+      const faces = new Array<number>(k).fill(1);
+      const walk = (i: number) => {
+        if (i === k) {
+          const r = throwEvents({ held, faces: faces.join("") });
+          // The points this throw would add, as the engine scores it.
+          const gain = r.bust ? 0 : scoreRoll(faces as DieValue[]).points;
+          const s = luckScore(throwOf(held, faces.join(""), gain));
+          expect(Math.abs(s)).toBeLessThanOrEqual(50);
+          mean += s;
+          count += 1;
+          return;
+        }
+        for (let f = 1; f <= 6; f++) {
+          faces[i] = f;
+          walk(i + 1);
+        }
+      };
+      walk(0);
+      expect(mean / count).toBeCloseTo(0, 6);
+      expect(luckVariance(held)).toBeGreaterThan(0);
+    }
+  });
+
+  it("stay within their own spread with fair dice, whatever the play", () => {
+    let luck = 0;
+    let variance = 0;
+    for (let seed = 1; seed <= 300; seed++) {
+      const t = tallyGame(playPolicy(seed, (s) => s.turn.turnScore < [300, 600, 1000][seed % 3]));
+      luck += t.luckQ;
+      variance += t.vLuckQ;
+    }
     expect(variance).toBeGreaterThan(0);
     expect(Math.abs(luck / Math.sqrt(variance))).toBeLessThan(4);
   });

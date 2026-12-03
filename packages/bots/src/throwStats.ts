@@ -433,6 +433,11 @@ export const TALLY_SUM_KEYS = [
   // gained, summed (gainVariance). Rows filed before it existed are filled in
   // by migrateRollStats from their throws.
   "vGain",
+  // Luck: each throw's luck score summed (luckScore, -50..+50 a throw), and the
+  // variance it is judged against. Rows filed before these existed are filled
+  // in by migrateRollStats from their throws.
+  "luckQ",
+  "vLuckQ",
   // Throws a player CHOSE to make (every one after the first in a turn).
   "vol",
   "volRisk",
@@ -527,8 +532,21 @@ export function gainVariance(held: string): number {
   const key = [...held].sort().join("");
   const cached = varianceCache.get(key);
   if (cached !== undefined) return cached;
+  const { transitions } = turnRollModel(turnHolding(key));
+  const mean = transitions.reduce((s, t) => s + t.p * t.gain, 0);
+  const square = transitions.reduce((s, t) => s + t.p * t.gain * t.gain, 0);
+  const variance = Math.max(0, square - mean * mean);
+  varianceCache.set(key, variance);
+  return variance;
+}
+
+/**
+ * A turn holding these faces, as a throw record describes it: the held dice
+ * locked, paying as if thrown together (see gainVariance for what that misses).
+ */
+function turnHolding(held: string) {
   const turn = createTurn(0);
-  const faces = faceList(key);
+  const faces = faceList(held);
   faces.forEach((f, i) => {
     turn.dice[i] = f;
     turn.locked[i] = true;
@@ -543,12 +561,108 @@ export function gainVariance(held: string): number {
     }));
     refreshTurn(turn);
   }
-  const { transitions } = turnRollModel(turn);
-  const mean = transitions.reduce((s, t) => s + t.p * t.gain, 0);
-  const square = transitions.reduce((s, t) => s + t.p * t.gain * t.gain, 0);
-  const variance = Math.max(0, square - mean * mean);
-  varianceCache.set(key, variance);
-  return variance;
+  return turn;
+}
+
+/**
+ * Every outcome a throw from this position can have, best last, as an ordered
+ * list of distinct ranks with their chances. A bust is the worst outcome; past
+ * that, more points is better, and on equal points hot dice — a fresh five to
+ * throw — beat dice left on the mat.
+ */
+interface RankedOutcomes {
+  /** Distinct ranks, ascending, with each one's probability. */
+  ranks: { rank: number; p: number }[];
+  /** The variance of a luck score drawn from them (see luckScore). */
+  variance: number;
+  /**
+   * Whether every held die pays. One that does not — held by hand against
+   * the auto-lock — keeps the mat from going hot however well the rest
+   * score, and the model knows it; a throw's own hot flag does not.
+   */
+  heldPays: boolean;
+}
+
+const outcomeCache = new Map<string, RankedOutcomes>();
+
+/** A rank for an outcome: -1 for a bust, else points doubled, plus one for hot dice. */
+const outcomeRank = (bust: boolean, gain: number, hot: boolean) =>
+  bust ? -1 : gain * 2 + (hot ? 1 : 0);
+
+function rankedOutcomes(held: string): RankedOutcomes {
+  const key = [...held].sort().join("");
+  const cached = outcomeCache.get(key);
+  if (cached) return cached;
+  const model = turnRollModel(turnHolding(key));
+  const byRank = new Map<number, number>();
+  if (model.bustProb > 0) byRank.set(-1, model.bustProb);
+  for (const t of model.transitions) {
+    const rank = outcomeRank(false, t.gain, t.kNext === DICE_COUNT);
+    byRank.set(rank, (byRank.get(rank) ?? 0) + t.p);
+  }
+  const ranks = [...byRank.entries()]
+    .map(([rank, p]) => ({ rank, p }))
+    .sort((a, b) => a.rank - b.rank);
+  // The mid-rank of a draw from a discrete distribution has mean 1/2 and
+  // variance (1 - Σp³) / 12; the score is that, less 1/2, times 100.
+  const variance = (10_000 * (1 - ranks.reduce((s, r) => s + r.p ** 3, 0))) / 12;
+  const heldFaces = faceList(key);
+  const heldPays = heldFaces.length === 0 || scoreRoll(heldFaces).scoringMask.every(Boolean);
+  const out = { ranks, variance, heldPays };
+  outcomeCache.set(key, out);
+  return out;
+}
+
+/**
+ * How lucky one throw was, from -50 (the worst thing those dice could have
+ * done) to +50 (the best), 0 for an outcome right in the middle.
+ *
+ * It is the throw's place among every outcome its dice could have had, by
+ * chance rather than by points: the share of outcomes that would have been
+ * worse, plus half the share that would have tied it, less one half. So an
+ * outcome as rare as a super bust counts the same, good or bad — a bust on
+ * a fresh five (7.7%) scores about -46, and a result in the best 7.7% of
+ * them about +46.
+ *
+ * Luck used to be points: what the throw added less what it was worth on
+ * average. That is fair on average but lopsided throw by throw — a bust could
+ * only ever cost what the throw was worth (about 200 on a fresh five), while a
+ * straight was worth +300 and five of a kind nearly +800 — so a run that went
+ * badly throw after throw could still read lucky on the strength of one big
+ * hand. The points comparison stays on the page as points per throw against
+ * expected; luck is now this.
+ *
+ * Exactly zero on average with fair dice, whatever the position or the play,
+ * and with a variance known exactly from the same outcomes, so the verdict
+ * is as well calibrated as before.
+ */
+export function luckScore(record: Pick<ThrowRecord, "held" | "faces" | "gain">): number {
+  const { ranks, heldPays } = rankedOutcomes(record.held);
+  const e = throwEvents(record);
+  const actual = outcomeRank(e.bust, record.gain, e.hot && heldPays);
+  let below = 0;
+  let tied = 0;
+  for (const r of ranks) {
+    if (r.rank < actual) below += r.p;
+    else if (r.rank === actual) tied += r.p;
+  }
+  return (below + tied / 2 - 0.5) * 100;
+}
+
+/** The variance of a luck score thrown from this position. */
+export function luckVariance(held: string): number {
+  return rankedOutcomes(held).variance;
+}
+
+/** Summed luck and its variance, for a row filed before they were kept. */
+export function luckTally(throws: readonly ThrowRecord[]): Pick<RollTally, "luckQ" | "vLuckQ"> {
+  let luckQ = 0;
+  let vLuckQ = 0;
+  for (const r of throws) {
+    luckQ += luckScore(r);
+    vLuckQ += luckVariance(r.held);
+  }
+  return { luckQ, vLuckQ };
 }
 
 /** The throws' summed gain variance, for a row filed before vGain was kept. */
@@ -622,6 +736,8 @@ export function tallyGame(game: RollGame): RollTally {
     t.gain += r.gain;
     t.eGain += r.expectedGain;
     t.vGain += gainVariance(r.held);
+    t.luckQ += luckScore(r);
+    t.vLuckQ += luckVariance(r.held);
     if (r.throw > 1) {
       t.vol += 1;
       t.volRisk += p.bust;
@@ -1091,6 +1207,7 @@ export function gamesCsv(games: readonly LabelledGame[]): string {
     "hot_dice_expected",
     "points_from_throws",
     "points_expected",
+    "luck_score",
     "decisions",
     "good_calls",
     "too_cautious",
@@ -1135,6 +1252,7 @@ export function gamesCsv(games: readonly LabelledGame[]): string {
       t.eHot.toFixed(3),
       t.gain,
       t.eGain.toFixed(1),
+      t.luckQ.toFixed(1),
       t.dec,
       t.decGood,
       t.decCautious,
@@ -1160,6 +1278,7 @@ export function throwsCsv(games: readonly LabelledGame[]): string {
     "points_at_risk",
     "points_gained",
     "points_expected",
+    "luck_score",
     "bust",
     "bust_chance_pct",
     "three_of_a_kind",
@@ -1190,6 +1309,7 @@ export function throwsCsv(games: readonly LabelledGame[]): string {
           r.atRisk,
           r.gain,
           r.expectedGain,
+          luckScore(r).toFixed(1),
           yn(e.bust),
           pct(p.bust),
           e.dice >= 3 ? yn(e.triple) : "",
