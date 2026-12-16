@@ -44,6 +44,10 @@ build on every push. Node 20.
   kind had it first and the straight was still busting.
 - Per face the engine takes max(triple, all-individual) — three 1s = 300,
   four 5s = 550, five 1s = 500.
+- An award broken by putting some of its dice back — a triple as much as a
+  straight or five of a kind — still pays what its surviving dice earn alone
+  (`standing` / `awardsAfterRethrow` in `turn.ts`). Three 5s with two put back
+  leaves a 5 worth 50; dropping it to nothing once stopped that mat ever going hot.
 - **Default goal is 3000** (`GOAL_DEFAULT`). It was 2000 once; that was wrong.
 - Turn order comes from an opening roll-off: lowest pip total goes FIRST,
   highest goes LAST. **The last seat is the anchor** — it takes the final turn.

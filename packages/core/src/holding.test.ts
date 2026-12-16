@@ -439,6 +439,35 @@ describe("taking a die back", () => {
     expect(g.turn.locked).toEqual([true, true, false, false, false]);
   });
 
+  it("leaves a 5 kept from three 5s still paying", () => {
+    // Reported from a real weekly run: three 5s thrown, two of them put back
+    // to throw four dice. The 5 still held is worth 50, as it would be alone —
+    // it used to fall to nothing with the triple it came from.
+    let g = position(
+      [5, 5, 5, 2, 3],
+      [true, true, true, false, false],
+      [{ kind: "triple", face: 5, dice: [0, 1, 2], points: 500 }],
+    );
+    g = tap(tap(g, 1), 2);
+    expect(g.turn.turnScore).toBe(50);
+    expect(g.turn.locked).toEqual([true, false, false, false, false]);
+  });
+
+  it("clears the mat when the kept 5 and the dice thrown after it all pay", () => {
+    let g = position(
+      [5, 5, 5, 2, 3],
+      [true, false, false, false, false],
+      [{ kind: "triple", face: 5, dice: [0, 1, 2], points: 500 }],
+    );
+    g.rng = 1718; // the four thrown come up 4, 4, 4, 5
+    g = applyAction(g, { type: "ROLL" });
+    expect(g.turn.dice).toEqual([5, 4, 4, 4, 5]);
+    // The kept 5 (50), three 4s (400) and the new 5 (50): every die pays.
+    expect(g.turn.turnScore).toBe(500);
+    expect(g.turn.hotDice).toBe(true);
+    expect(diceToRoll(g.turn)).toEqual([0, 1, 2, 3, 4]);
+  });
+
   it("frees a die while the mat is clear, so a hand can be chased", () => {
     // Four 1s and a 5: everything is paying, so the mat is clear.
     let g = position(

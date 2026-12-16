@@ -187,10 +187,6 @@ export function heldHand(turn: TurnState): ScoreBreakdownEntry | null {
   return turn.locked.every(Boolean) ? fullHand(turn.dice) : null;
 }
 
-function isWholeHand(award: TurnAward): boolean {
-  return award.kind === "straight" || award.kind === "five-of-a-kind";
-}
-
 /** Ordinary awards for a surviving subset of dice from the SAME throw. */
 function subsetAwards(turn: TurnState, indices: number[]): TurnAward[] {
   return scoreRoll(indices.map((i) => turn.dice[i])).breakdown.map((entry) => ({
@@ -202,38 +198,45 @@ function subsetAwards(turn: TurnState, indices: number[]): TurnAward[] {
 }
 
 /**
- * A broken whole-hand award still has ordinary points underneath it. Keep its
- * original throw together while dice are merely being tapped, so any three of
- * five matching dice can still form the triple that throw earned.
+ * A broken award still has ordinary points underneath it, and the dice still
+ * held from it go on earning them. Keep its original throw together while dice
+ * are merely being tapped, so any three of five matching dice can still form
+ * the triple that throw earned.
+ *
+ * That holds for a broken TRIPLE as much as for the two whole-mat hands. Three
+ * 5s with two of them put back leaves a 5 that is worth 50, exactly as it would
+ * be had it been thrown alone. Only the whole hands were rescored once, and a
+ * triple of 1s or 5s broken down to one die dropped to nothing: the die still
+ * held paid nothing, so a mat it finished was never cleared — five scoring dice
+ * held and no hot dice, with the 50 missing from the turn.
  */
 function standing(turn: TurnState): TurnAward[] {
-  return turn.awards.flatMap((award) => {
-    if (award.dice.every((i) => turn.locked[i])) return [award];
-    return isWholeHand(award)
-      ? subsetAwards(
+  return turn.awards.flatMap((award) =>
+    award.dice.every((i) => turn.locked[i])
+      ? [award]
+      : subsetAwards(
           turn,
           award.dice.filter((i) => turn.locked[i]),
-        )
-      : [];
-  });
+        ),
+  );
 }
 
 /**
- * Once a released die is thrown again the whole-hand award is gone, but the
- * ordinary awards for its surviving dice remain. Never rescore the full mat:
- * triples still have to come from one throw, unlike the two whole-mat hands.
+ * Once a released die is thrown again the award it belonged to is gone, but
+ * the ordinary awards for its surviving dice remain — a whole hand's or a
+ * triple's alike (see `standing`). Never rescore the full mat: triples still
+ * have to come from one throw, unlike the two whole-mat hands.
  */
 export function awardsAfterRethrow(turn: TurnState, thrown: number[]): TurnAward[] {
   const rethrown = new Set(thrown);
-  return turn.awards.flatMap((award) => {
-    if (!award.dice.some((i) => rethrown.has(i))) return [award];
-    return isWholeHand(award)
+  return turn.awards.flatMap((award) =>
+    award.dice.some((i) => rethrown.has(i))
       ? subsetAwards(
           turn,
           award.dice.filter((i) => !rethrown.has(i)),
         )
-      : [];
-  });
+      : [award],
+  );
 }
 
 /**
