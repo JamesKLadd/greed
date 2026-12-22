@@ -10,14 +10,6 @@ import { query } from "./db.js";
  * bug and the same cure (daily-streaks.ts): keep the fact of playing, not the
  * run, after the run expires.
  */
-export async function recordWeeklyCompletion(userId: string, week: string): Promise<void> {
-  await query(
-    `INSERT INTO weekly_completions (user_id, week) VALUES ($1, $2)
-       ON CONFLICT (user_id, week) DO NOTHING`,
-    [userId, week],
-  );
-}
-
 /**
  * Backfill before pruning, from everything that still says a week was played:
  * the runs (a month of them), the all-time scores (kept forever, so streaks the

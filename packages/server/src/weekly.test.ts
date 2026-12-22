@@ -239,42 +239,13 @@ vi.mock("./db.js", () => ({
       }
       return { rows: [{ streak: String(streak) }] };
     }
-    // Checked before the SELECT below, which its own text would otherwise match.
-    if (sql.includes("DELETE FROM weekly_open")) {
-      open.delete(params[0] as string);
-      return { rows: [] };
-    }
-    if (sql.includes("SELECT to_char(week, 'YYYY-MM-DD') AS week, seed, moves")) {
-      const row = open.get(params[0] as string);
-      return {
-        rows: row ? [{ week: row.week, seed: String(row.seed), moves: row.moves }] : [],
-      };
-    }
-    if (sql.includes("INSERT INTO weekly_open")) {
-      const [user, week, seed] = params as [string, string, number];
-      open.set(user, { week, seed, moves: "" });
-      return { rows: [] };
-    }
-    if (sql.includes("UPDATE weekly_open")) {
-      const [user, moves] = params as [string, string];
-      const row = open.get(user);
-      if (row) row.moves = moves;
-      return { rows: [] };
-    }
-    if (sql.includes("INSERT INTO weekly_attempts")) {
-      const [user, day] = params as [string, string];
-      const k = key(user, day);
-      spentToday.set(k, (spentToday.get(k) ?? 0) + 1);
-      return { rows: [] };
-    }
-    if (sql.includes("FROM weekly_attempts")) {
-      const [user, day] = params as [string, string];
-      const n = spentToday.get(key(user, day));
-      return { rows: n === undefined ? [] : [{ n }] };
-    }
     if (sql.includes("INSERT INTO weekly_runs")) {
-      // The settle upsert: count the attempt, keep the run only if it beat the
-      // standing score. Mirrors the CASE ladder in the real statement.
+      // Settling, all in one statement: charge the day, count the attempt, keep
+      // the run only if it beat the standing one (mirroring the real CASE
+      // ladder), and free the open slot.
+      const spent = key(params[0] as string, params[11] as string);
+      spentToday.set(spent, (spentToday.get(spent) ?? 0) + 1);
+      open.delete(params[0] as string);
       const [user, week, score, turns, banks, busts, superBusts, hotDice, bestTurn, seed, moves] =
         params as [
           string,
@@ -309,6 +280,33 @@ vi.mock("./db.js", () => ({
         }
       }
       return { rows: [] };
+    }
+    // Checked before the SELECT below, which its own text would otherwise match.
+    if (sql.includes("DELETE FROM weekly_open")) {
+      open.delete(params[0] as string);
+      return { rows: [] };
+    }
+    if (sql.includes("SELECT to_char(week, 'YYYY-MM-DD') AS week, seed, moves")) {
+      const row = open.get(params[0] as string);
+      return {
+        rows: row ? [{ week: row.week, seed: String(row.seed), moves: row.moves }] : [],
+      };
+    }
+    if (sql.includes("INSERT INTO weekly_open")) {
+      const [user, week, seed] = params as [string, string, number];
+      open.set(user, { week, seed, moves: "" });
+      return { rows: [] };
+    }
+    if (sql.includes("UPDATE weekly_open")) {
+      const [user, moves] = params as [string, string];
+      const row = open.get(user);
+      if (row) row.moves = moves;
+      return { rows: [] };
+    }
+    if (sql.includes("FROM weekly_attempts")) {
+      const [user, day] = params as [string, string];
+      const n = spentToday.get(key(user, day));
+      return { rows: n === undefined ? [] : [{ n }] };
     }
     if (sql.includes("UPDATE users") && sql.includes("weeklyWins")) {
       const [id, wins] = params as [string, number];

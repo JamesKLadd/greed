@@ -70,6 +70,12 @@ build on every push. Node 20.
 - Daily challenge: one run per day, 10 turns. The server generates a secret seed,
   owns the move list, and replays it to derive the score. The client never sees a
   seed and never reports a score.
+- A move that ENDS a challenge run makes exactly as many database trips as any
+  other move. A roll ends a run only by busting it, so each extra query (~65 ms:
+  Render and Neon are far apart) delays precisely the turn-10 bust, and players
+  read the wait. Everything a finished run writes therefore rides in ONE
+  statement (`settle` in weekly.ts, the `daily_runs` update in daily.ts);
+  `challenge.integration.test.ts` counts the trips.
 - Daily challenge streaks count `daily_completions`, a permanent record of
   completed dates. The final move writes it in the same transaction as the run,
   and migration/pruning copy completed dates from retained runs before cleanup.

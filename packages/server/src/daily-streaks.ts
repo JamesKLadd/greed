@@ -1,14 +1,6 @@
 import { query } from "./db.js";
 
 /** Keep only the fact of completion after the scored run and its replay expire. */
-export async function recordDailyCompletion(userId: string, day: string): Promise<void> {
-  await query(
-    `INSERT INTO daily_completions (user_id, day) VALUES ($1, $2)
-       ON CONFLICT (user_id, day) DO NOTHING`,
-    [userId, day],
-  );
-}
-
 /** Backfill before pruning, including runs completed by an older server process. */
 export async function preserveDailyCompletions(): Promise<void> {
   await query(

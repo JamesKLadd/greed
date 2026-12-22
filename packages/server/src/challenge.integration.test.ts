@@ -182,6 +182,80 @@ describe.skipIf(!process.env.CHALLENGE_TEST_DATABASE_URL)(
       expect((await query("SELECT * FROM weekly_open")).rows).toHaveLength(0);
     });
 
+    /**
+     * The wait before the dice move must not say how they will land.
+     *
+     * A roll ends a run only by busting it, so a query made only when a run
+     * ends is time added to exactly the reply that carries a turn-10 bust, and
+     * each one is a round trip a player can feel. Counted at the driver, so
+     * transaction control and anything added later are in the figure too.
+     */
+    describe("asks the database no more of a bust that ends the run", () => {
+      /** A run that busts out on turn 10, one roll short of doing so. */
+      function bustingRun(): { seed: number; before: RunMove[] } {
+        for (let seed = 1; seed < 500; seed++) {
+          const moves = completeMoves(seed);
+          if (moves.at(-1) === "ROLL") return { seed, before: moves.slice(0, -1) };
+        }
+        throw new Error("no seed busts on the last turn");
+      }
+
+      async function cost(play: () => Promise<{ complete: boolean }>) {
+        const spy = vi.spyOn(pg.Client.prototype, "query");
+        try {
+          const { complete } = await play();
+          return { complete, trips: spy.mock.calls.length };
+        } finally {
+          spy.mockRestore();
+        }
+      }
+
+      it.each(["daily", "weekly"] as const)("%s", async (kind) => {
+        const { seed, before } = bustingRun();
+        const store = async (moves: RunMove[]) => {
+          await statsSettled();
+          await query("TRUNCATE daily_runs, weekly_open");
+          if (kind === "daily")
+            await query(
+              `INSERT INTO daily_runs
+                 (user_id, day, score, turns, banks, busts, hot_dice, best_turn, moves, seed, complete)
+               VALUES ($1, $2, 0, 0, 0, 0, 0, 0, $3, $4, false)`,
+              [userId, day, moves.join(","), seed],
+            );
+          else
+            await query(
+              "INSERT INTO weekly_open (user_id, week, seed, moves) VALUES ($1, $2, $3, $4)",
+              [userId, week, seed, moves.join(",")],
+            );
+        };
+        const roll = () =>
+          kind === "daily"
+            ? playDailyMove(userId, "ROLL", day)
+            : playWeeklyMove(userId, "ROLL", week);
+
+        await store([]);
+        const ordinary = await cost(roll);
+        await store(before);
+        const last = await cost(roll);
+
+        expect(ordinary.complete).toBe(false);
+        expect(last.complete).toBe(true);
+        expect(last.trips).toBe(ordinary.trips);
+        // And it still wrote everything a finished run has to leave behind.
+        const period = kind === "daily" ? "day" : "week";
+        const score = (await query(`SELECT score FROM ${kind}_runs WHERE user_id = $1`, [userId]))
+          .rows[0].score;
+        expect(score).toBeGreaterThan(0);
+        expect(
+          (await query(`SELECT score FROM ${kind}_scores WHERE user_id = $1`, [userId])).rows,
+        ).toEqual([{ score }]);
+        expect(
+          (await query(`SELECT ${period} FROM ${kind}_completions WHERE user_id = $1`, [userId]))
+            .rowCount,
+        ).toBe(1);
+      });
+    });
+
     it("rolls back the whole settlement if freeing the open slot fails", async () => {
       const final = await prepareFinalMove();
       const before = (await query("SELECT seed, moves FROM weekly_open")).rows;

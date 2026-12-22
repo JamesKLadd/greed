@@ -10,12 +10,16 @@ import {
 } from "@greed/core";
 import { getPool, migrate, prune, query } from "./db.js";
 import { dailyStatus, playDailyMove, startDailyRun } from "./daily.js";
-import {
-  currentDailyStreak,
-  preserveDailyCompletions,
-  recordDailyCompletion,
-} from "./daily-streaks.js";
+import { currentDailyStreak, preserveDailyCompletions } from "./daily-streaks.js";
 import { statsSettled } from "./rollStats.js";
+
+/** The row the move that ends a run leaves behind. */
+const recordDailyCompletion = (userId: string, day: string) =>
+  query(
+    `INSERT INTO daily_completions (user_id, day) VALUES ($1, $2)
+       ON CONFLICT (user_id, day) DO NOTHING`,
+    [userId, day],
+  );
 
 // Use only an explicit test URL and a disposable schema, never live account data.
 describe.skipIf(!process.env.CHALLENGE_TEST_DATABASE_URL)(

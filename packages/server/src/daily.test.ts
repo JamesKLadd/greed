@@ -184,10 +184,6 @@ vi.mock("./db.js", () => ({
     if (sql.includes("COUNT(*)::text")) {
       return { rows: [{ n: String(finished(params[0] as string).length) }] };
     }
-    if (sql.includes("INSERT INTO daily_completions")) {
-      completions.add(key(user, day));
-      return { rows: [] };
-    }
     if (sql.includes("WITH RECURSIVE streak_days")) {
       let streak = 0;
       const cursor = new Date(`${day}T00:00:00Z`);
@@ -236,6 +232,8 @@ vi.mock("./db.js", () => ({
         row.turns = params[3] as number;
         row.moves = params[8] as string;
         row.complete = params[9] as boolean;
+        // The same statement writes the completed date when the run is over.
+        if (row.complete) completions.add(key(user, day));
       }
       return { rows: [] };
     }

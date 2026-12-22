@@ -13,7 +13,7 @@ import { getPool, migrate, prune, query } from "./db.js";
 import { dailyBest, weeklyBest } from "./leaderboards.js";
 import { playDailyMove } from "./daily.js";
 import { playWeeklyMove, weeklyStatus } from "./weekly.js";
-import { preserveChallengeScores, recordChallengeScore } from "./challenge-scores.js";
+import { preserveChallengeScores } from "./challenge-scores.js";
 import { statsSettled } from "./rollStats.js";
 
 // Explicit opt-in and a disposable schema: never touch a live application's data.
@@ -216,7 +216,7 @@ describe.skipIf(!process.env.CHALLENGE_TEST_DATABASE_URL)(
 
     it("shows the current weekly result immediately and only improves its standing score", async () => {
       await run("weekly", winner, 0, 5000, 1000);
-      await recordChallengeScore("weekly", winner, week);
+      await preserveChallengeScores("weekly");
       expect((await weeklyBest(winner, week)).yourBest).toMatchObject({ week, score: 5000 });
       await query("UPDATE weekly_runs SET score = 4000, best_turn = 3000");
       await preserveChallengeScores("weekly");

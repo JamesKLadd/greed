@@ -8,18 +8,30 @@ const SOURCES = {
 
 type ChallengeKind = keyof typeof SOURCES;
 
-/** Save the scored result in the same transaction as challenge completion. */
-export async function recordChallengeScore(
-  kind: ChallengeKind,
-  userId: string,
-  period: string,
-): Promise<void> {
-  await copyScores(kind, [userId, period]);
+/**
+ * The all-time score upsert, reading its rows from `source`.
+ *
+ * Text rather than a call, so the move that ends a run can carry it INSIDE the
+ * statement that writes the run. As a query of its own it was another round
+ * trip in front of a reply whose slowness gives the result away (see `settle`
+ * in weekly.ts). `source` is always a name from this code, never a request.
+ */
+export function scoreUpsertSql(kind: ChallengeKind, source: string, where = ""): string {
+  const { scores, period } = SOURCES[kind];
+  return `INSERT INTO ${scores} (user_id, ${period}, score, best_turn)
+       SELECT user_id, ${period}, score, best_turn FROM ${source}
+        WHERE score > 0 ${where}
+     ON CONFLICT (user_id, ${period}) DO UPDATE
+       SET score = EXCLUDED.score, best_turn = EXCLUDED.best_turn
+       WHERE EXCLUDED.score > ${scores}.score
+          OR (EXCLUDED.score = ${scores}.score
+              AND (${scores}.best_turn IS NULL OR EXCLUDED.best_turn > ${scores}.best_turn))`;
 }
 
 /** Backfill surviving results before replay cleanup, including older servers' writes. */
 export async function preserveChallengeScores(kind: ChallengeKind): Promise<void> {
-  await copyScores(kind);
+  const { runs, finished } = SOURCES[kind];
+  await query(scoreUpsertSql(kind, runs, finished));
   if (kind === "weekly") {
     // Some known winning scores already outlived their replay. Keep those too,
     // without inventing the best-turn tiebreak that the winner archive lacks.
@@ -29,20 +41,4 @@ export async function preserveChallengeScores(kind: ChallengeKind): Promise<void
        ON CONFLICT (user_id, week) DO NOTHING`,
     );
   }
-}
-
-async function copyScores(kind: ChallengeKind, params: unknown[] = []): Promise<void> {
-  const { runs, scores, period, finished } = SOURCES[kind];
-  await query(
-    `INSERT INTO ${scores} (user_id, ${period}, score, best_turn)
-       SELECT user_id, ${period}, score, best_turn FROM ${runs}
-        WHERE score > 0 ${finished}
-          ${params.length ? `AND user_id = $1 AND ${period} = $2::date` : ""}
-     ON CONFLICT (user_id, ${period}) DO UPDATE
-       SET score = EXCLUDED.score, best_turn = EXCLUDED.best_turn
-       WHERE EXCLUDED.score > ${scores}.score
-          OR (EXCLUDED.score = ${scores}.score
-              AND (${scores}.best_turn IS NULL OR EXCLUDED.best_turn > ${scores}.best_turn))`,
-    params,
-  );
 }

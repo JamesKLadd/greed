@@ -12,10 +12,14 @@ vi.mock("pg", () => ({
 
 const { query, withChallengeTransaction } = await import("./db.js");
 
+/** One round trip, not two: every roll waits for it before the dice can move. */
+const OPEN = "BEGIN; SELECT pg_advisory_xact_lock(1735549285, hashtext('player-a'))";
+
 function connection() {
   return {
     query: vi.fn(async (_sql: string, _params?: unknown[]) => ({ rows: [] })),
     release: vi.fn(),
+    escapeLiteral: (value: string) => `'${value}'`,
   };
 }
 
@@ -29,19 +33,14 @@ describe("atomic challenge storage", () => {
     const client = connection();
     connect.mockResolvedValueOnce(client);
     const result = await withChallengeTransaction("player-a", async () => {
-      expect(client.query.mock.calls[0][0]).toBe("BEGIN");
-      expect(client.query.mock.calls[1]).toEqual([
-        "SELECT pg_advisory_xact_lock(1735549285, hashtext($1))",
-        ["player-a"],
-      ]);
+      expect(client.query.mock.calls).toEqual([[OPEN]]);
       await query("SELECT first");
       await query("SELECT second", [7]);
       return 42;
     });
     expect(result).toBe(42);
     expect(client.query.mock.calls.map(([sql]) => sql)).toEqual([
-      "BEGIN",
-      "SELECT pg_advisory_xact_lock(1735549285, hashtext($1))",
+      OPEN,
       "SELECT first",
       "SELECT second",
       "COMMIT",

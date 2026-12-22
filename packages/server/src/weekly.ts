@@ -51,8 +51,8 @@ import { AccountError } from "./accounts.js";
 import { WEEKLY_ORDER, WEEKLY_ORDER_R } from "./ranking.js";
 import { challengeFriends } from "./challengeFriends.js";
 import { preserveWeeklyChampions, WEEKLY_HISTORY_WEEKS } from "./weekly-history.js";
-import { recordChallengeScore } from "./challenge-scores.js";
-import { currentWeeklyStreak, recordWeeklyCompletion } from "./weekly-streaks.js";
+import { scoreUpsertSql } from "./challenge-scores.js";
+import { currentWeeklyStreak } from "./weekly-streaks.js";
 
 /** Cap on a single attempt's move list — a legitimate 10-turn run is far shorter. */
 const MAX_MOVES = 2000;
@@ -325,6 +325,14 @@ async function startWeeklyRunLocked(
 }
 
 /**
+ * Does the attempt just played beat the one standing, by the board's own order?
+ *
+ * A row comparison, so it reads as the pair it is: score first, and the best
+ * turn only where the scores are level.
+ */
+const BEATS = "(EXCLUDED.score, EXCLUDED.best_turn) > (weekly_runs.score, weekly_runs.best_turn)";
+
+/**
  * Fold a finished attempt into the player's week: count it, and keep it if it
  * beat what they had.
  *
@@ -342,46 +350,63 @@ async function startWeeklyRunLocked(
  * It is the last tiebreak, meaning "who reached this total first", so matching
  * a score must not cost the player who got there first their earliness — and
  * improving the turn behind an unchanged score is not reaching it again.
- */
-/**
- * Does the attempt just played beat the one standing, by the board's own order?
  *
- * A row comparison, so it reads as the pair it is: score first, and the best
- * turn only where the scores are level.
+ * All of it in ONE statement, and that is not tidiness.
+ *
+ * A roll ends a run only by busting it, so on turn 10 whatever this costs is
+ * added to exactly the reply that carries the bad news. As five statements it
+ * was four more round trips to the database than any other roll makes — a
+ * quarter of a second in production — and players read the wait and knew they
+ * had bust before the dice moved. One statement costs the same single trip as
+ * the write every other move does, and is still all-or-nothing.
+ *
+ * A move that ends a run must never grow a query that an ordinary one does not
+ * make; `challenge.integration.test.ts` counts them.
  */
-const BEATS = "(EXCLUDED.score, EXCLUDED.best_turn) > (weekly_runs.score, weekly_runs.best_turn)";
-
 async function settle(userId: string, run: OpenRun): Promise<WeeklyResult> {
   const r = weeklyPosition(run.seed, run.moves).result;
-  // Charged to the day the attempt was PLAYED OUT, matching the rule the week
-  // count already follows: an attempt costs nothing until it is finished. A run
-  // carried across midnight is therefore charged to the day it ended on, which
-  // can cost its player one attempt of the pair of days it straddled and can
-  // never hand them a spare — the cap was already checked when it was dealt,
-  // and only one attempt can be open at a time.
+  // `spent` is charged to the day the attempt was PLAYED OUT, matching the rule
+  // the week count already follows: an attempt costs nothing until it is
+  // finished. A run carried across midnight is therefore charged to the day it
+  // ended on, which can cost its player one attempt of the pair of days it
+  // straddled and can never hand them a spare — the cap was already checked
+  // when it was dealt, and only one attempt can be open at a time.
+  //
+  // `kept` hands back the row as it now STANDS, best attempt and all, which is
+  // what the all-time score is taken from.
+  //
+  // Freeing the open slot last commits with the rest, so an attempt can neither
+  // be lost nor settled twice.
   await query(
-    `INSERT INTO weekly_attempts (user_id, day, n) VALUES ($1, $2, 1)
-     ON CONFLICT (user_id, day) DO UPDATE SET n = weekly_attempts.n + 1`,
-    [userId, dailyKey()],
-  );
-  await query(
-    `INSERT INTO weekly_runs
-       (user_id, week, score, turns, banks, busts, super_busts, hot_dice, best_turn, seed,
-        moves, attempts, best_at)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 1, now())
-     ON CONFLICT (user_id, week) DO UPDATE SET
-       attempts  = weekly_runs.attempts + 1,
-       score     = GREATEST(weekly_runs.score, EXCLUDED.score),
-       turns     = CASE WHEN ${BEATS} THEN EXCLUDED.turns       ELSE weekly_runs.turns       END,
-       banks     = CASE WHEN ${BEATS} THEN EXCLUDED.banks       ELSE weekly_runs.banks       END,
-       busts     = CASE WHEN ${BEATS} THEN EXCLUDED.busts       ELSE weekly_runs.busts       END,
-       super_busts = CASE WHEN ${BEATS} THEN EXCLUDED.super_busts ELSE weekly_runs.super_busts END,
-       hot_dice  = CASE WHEN ${BEATS} THEN EXCLUDED.hot_dice    ELSE weekly_runs.hot_dice    END,
-       best_turn = CASE WHEN ${BEATS} THEN EXCLUDED.best_turn   ELSE weekly_runs.best_turn   END,
-       seed      = CASE WHEN ${BEATS} THEN EXCLUDED.seed        ELSE weekly_runs.seed        END,
-       moves     = CASE WHEN ${BEATS} THEN EXCLUDED.moves       ELSE weekly_runs.moves       END,
-       best_at   = CASE WHEN EXCLUDED.score > weekly_runs.score
-                        THEN now()              ELSE weekly_runs.best_at   END`,
+    `WITH spent AS (
+       INSERT INTO weekly_attempts (user_id, day, n) VALUES ($1, $12, 1)
+       ON CONFLICT (user_id, day) DO UPDATE SET n = weekly_attempts.n + 1
+     ), kept AS (
+       INSERT INTO weekly_runs
+         (user_id, week, score, turns, banks, busts, super_busts, hot_dice, best_turn, seed,
+          moves, attempts, best_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 1, now())
+       ON CONFLICT (user_id, week) DO UPDATE SET
+         attempts  = weekly_runs.attempts + 1,
+         score     = GREATEST(weekly_runs.score, EXCLUDED.score),
+         turns     = CASE WHEN ${BEATS} THEN EXCLUDED.turns       ELSE weekly_runs.turns       END,
+         banks     = CASE WHEN ${BEATS} THEN EXCLUDED.banks       ELSE weekly_runs.banks       END,
+         busts     = CASE WHEN ${BEATS} THEN EXCLUDED.busts       ELSE weekly_runs.busts       END,
+         super_busts = CASE WHEN ${BEATS} THEN EXCLUDED.super_busts ELSE weekly_runs.super_busts END,
+         hot_dice  = CASE WHEN ${BEATS} THEN EXCLUDED.hot_dice    ELSE weekly_runs.hot_dice    END,
+         best_turn = CASE WHEN ${BEATS} THEN EXCLUDED.best_turn   ELSE weekly_runs.best_turn   END,
+         seed      = CASE WHEN ${BEATS} THEN EXCLUDED.seed        ELSE weekly_runs.seed        END,
+         moves     = CASE WHEN ${BEATS} THEN EXCLUDED.moves       ELSE weekly_runs.moves       END,
+         best_at   = CASE WHEN EXCLUDED.score > weekly_runs.score
+                          THEN now()              ELSE weekly_runs.best_at   END
+       RETURNING user_id, week, score, best_turn
+     ), alltime AS (
+       ${scoreUpsertSql("weekly", "kept")}
+     ), completion AS (
+       INSERT INTO weekly_completions (user_id, week) SELECT user_id, week FROM kept
+       ON CONFLICT (user_id, week) DO NOTHING
+     )
+     DELETE FROM weekly_open WHERE user_id = $1`,
     [
       userId,
       run.week,
@@ -394,11 +419,9 @@ async function settle(userId: string, run: OpenRun): Promise<WeeklyResult> {
       r.bestTurn,
       run.seed,
       run.moves.join(","),
+      dailyKey(),
     ],
   );
-  await recordChallengeScore("weekly", userId, run.week);
-  // In the same transaction as the run, as the daily's completion is.
-  await recordWeeklyCompletion(userId, run.week);
   // EVERY attempt, not just the best: the best ones are the lucky ones, and a
   // record of only those would flatter everyone's dice. After the commit, so a
   // statistics write can never fail the attempt itself.
@@ -414,11 +437,6 @@ async function settle(userId: string, run: OpenRun): Promise<WeeklyResult> {
       ),
     ),
   );
-  // The attempt is recorded, so the open slot is free for the next one. Done
-  // after the write rather than before: an open row that outlives its
-  // settlement is recoverable (see startWeeklyRun), one that dies before it
-  // would lose the attempt outright.
-  await clearOpenRun(userId);
   return r;
 }
 

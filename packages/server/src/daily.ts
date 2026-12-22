@@ -37,8 +37,8 @@ import {
 import { AccountError } from "./accounts.js";
 import { DAILY_ORDER, DAILY_ORDER_R } from "./ranking.js";
 import { challengeFriends } from "./challengeFriends.js";
-import { currentDailyStreak, recordDailyCompletion } from "./daily-streaks.js";
-import { recordChallengeScore } from "./challenge-scores.js";
+import { currentDailyStreak } from "./daily-streaks.js";
+import { scoreUpsertSql } from "./challenge-scores.js";
 
 /** Cap on submitted move lists — a legitimate 10-turn run is far shorter. */
 const MAX_MOVES = 2000;
@@ -393,11 +393,25 @@ async function playDailyMoveLocked(
     await raiseBestTurn(userId, r.bestTurn);
   }
 
+  // One statement for every move, the last one included. The date and the
+  // all-time score are committed with the final move, so retries cannot lose or
+  // double count them, and a failed write rolls the scored run back too — but
+  // as statements of their own they were extra round trips made only by the
+  // move that ends a run, which is what let a turn-10 bust be read off the wait
+  // before the dice moved. On any other move the two inserts match no rows.
   await query(
-    `UPDATE daily_runs
-        SET score = $3, turns = $4, banks = $5, busts = $6, hot_dice = $7,
-            best_turn = $8, moves = $9, complete = $10, super_busts = $11
-      WHERE user_id = $1 AND day = $2 AND complete = false`,
+    `WITH run AS (
+       UPDATE daily_runs
+          SET score = $3, turns = $4, banks = $5, busts = $6, hot_dice = $7,
+              best_turn = $8, moves = $9, complete = $10, super_busts = $11
+        WHERE user_id = $1 AND day = $2 AND complete = false
+       RETURNING user_id, day, score, best_turn, complete
+     ), completion AS (
+       INSERT INTO daily_completions (user_id, day)
+         SELECT user_id, day FROM run WHERE complete
+       ON CONFLICT (user_id, day) DO NOTHING
+     )
+     ${scoreUpsertSql("daily", "run", "AND complete")}`,
     [
       userId,
       day,
@@ -413,11 +427,7 @@ async function playDailyMoveLocked(
     ],
   );
 
-  // The date is committed with the final move, so retries cannot lose or double
-  // count it, and a failed completion write rolls the scored run back too.
   if (r.complete) {
-    await recordDailyCompletion(userId, day);
-    await recordChallengeScore("daily", userId, day);
     // Once committed, never inside: statistics must not be able to fail a run.
     afterCommit(() =>
       fileQuietly("a daily run", () =>

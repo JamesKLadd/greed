@@ -4,12 +4,16 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import { weekKey } from "@greed/core";
 import { getPool, migrate, prune, query } from "./db.js";
 import { weeklyStatus } from "./weekly.js";
-import {
-  currentWeeklyStreak,
-  preserveWeeklyCompletions,
-  recordWeeklyCompletion,
-} from "./weekly-streaks.js";
+import { currentWeeklyStreak, preserveWeeklyCompletions } from "./weekly-streaks.js";
 import { statsSettled } from "./rollStats.js";
+
+/** The row the move that ends a run leaves behind. */
+const recordWeeklyCompletion = (userId: string, week: string) =>
+  query(
+    `INSERT INTO weekly_completions (user_id, week) VALUES ($1, $2)
+       ON CONFLICT (user_id, week) DO NOTHING`,
+    [userId, week],
+  );
 
 // Use only an explicit test URL and a disposable schema, never live account data.
 describe.skipIf(!process.env.CHALLENGE_TEST_DATABASE_URL)(

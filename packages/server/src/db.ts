@@ -94,10 +94,15 @@ export async function withChallengeTransaction<T>(
   const client = await getPool().connect();
   let discard = false;
   try {
-    await client.query("BEGIN");
     // A separate namespace keeps challenge locks apart from unrelated locks.
     // Hash collisions only make two accounts wait; they never weaken the lock.
-    await client.query("SELECT pg_advisory_xact_lock(1735549285, hashtext($1))", [userId]);
+    //
+    // Sent together because every roll waits for this before its dice can move,
+    // and the database is a long way from the server: apart they were two round
+    // trips. A multi-statement query takes no parameters, hence the escaping.
+    await client.query(
+      `BEGIN; SELECT pg_advisory_xact_lock(1735549285, hashtext(${client.escapeLiteral(userId)}))`,
+    );
     const { result, runHooks } = await collectCommitHooks(() =>
       transactionClient.run(client, work),
     );
