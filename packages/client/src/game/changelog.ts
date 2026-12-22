@@ -24,11 +24,9 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
-    version: "0.8.6",
-    date: "2026-12-02",
+    version: "0.8.7",
+    date: "2026-12-22",
     notes: [
-      "Luck in statistical data is now scored by how likely each roll's outcome was, from -50 for the worst thing the dice could have done to +50 for the best, so rare good and rare bad rolls count equally. Past games have been rescored the same way",
-      "Fixed a 1 or 5 kept from a three of a kind scoring nothing after the other two were put back, which could stop the dice from counting as hot dice",
       "Fixed the pause before the dice moved that gave away a bust on the last turn of a daily or weekly challenge, and made every challenge roll a little quicker",
       "If the game server fails to wake up it now restarts itself, with a message while you wait",
       "Fixed online games getting stuck when somebody dropped out during the opening roll-off",
@@ -37,6 +35,14 @@ export const RELEASES: Release[] = [
       "Fixed leaderboards and statistics sometimes showing the wrong tab's numbers when switching quickly",
       "Profile cards now show a player's all-time best daily instead of only the last month",
       "Leaving or restarting a game in progress now asks first",
+    ],
+  },
+  {
+    version: "0.8.6",
+    date: "2026-12-02",
+    notes: [
+      "Luck in statistical data is now scored by how likely each roll's outcome was, from -50 for the worst thing the dice could have done to +50 for the best, so rare good and rare bad rolls count equally. Past games have been rescored the same way",
+      "Fixed a 1 or 5 kept from a three of a kind scoring nothing after the other two were put back, which could stop the dice from counting as hot dice",
     ],
   },
   {
