@@ -7,6 +7,7 @@
 
 import { SERVER_URL } from "../game/online.js";
 import { loadProfile, type Profile } from "../game/profile.js";
+import { reportUnreachable } from "./serverRecovery.js";
 
 export const API_BASE = SERVER_URL.replace(/^ws/, "http").replace(/\/+$/, "");
 
@@ -94,6 +95,7 @@ export async function api<T>(
       body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
     });
   } catch {
+    reportUnreachable();
     throw new ApiError(0, "Can't reach the server. Check your connection and try again.");
   }
   let data: unknown = null;

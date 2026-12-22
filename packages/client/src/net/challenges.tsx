@@ -28,6 +28,7 @@ import { decode, encode, type ClientMessage, type ServerMessage } from "@greed/p
 import { ONLINE_ENABLED, SERVER_URL } from "../game/online.js";
 import { useAuth } from "../game/auth.js";
 import { getToken } from "./auth.js";
+import { reportUnreachable } from "./serverRecovery.js";
 
 /** Backoff between reconnect attempts (the last value repeats). */
 const RETRY_MS = [2000, 5000, 10000, 20000, 30000];
@@ -114,7 +115,9 @@ export function ChallengeProvider({ children }: { children: ReactNode }) {
       if (!token) return;
       const ws = new WebSocket(SERVER_URL);
       wsRef.current = ws;
+      let opened = false;
       ws.onopen = () => {
+        opened = true;
         attempt = 0;
         ws.send(encode({ type: "hello", auth: token } satisfies ClientMessage));
       };
@@ -128,6 +131,8 @@ export function ChallengeProvider({ children }: { children: ReactNode }) {
       ws.onclose = () => {
         if (wsRef.current === ws) wsRef.current = null;
         setConnected(false);
+        // One that never opened is a server that is not answering at all.
+        if (!opened && !stopped) reportUnreachable();
         scheduleRetry();
       };
       // A failed connect fires onclose too, which is where the retry lives.

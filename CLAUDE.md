@@ -234,6 +234,15 @@ build on every push. Node 20.
   no `autoDeploy: false`, so Render's default applies. `greed-server.onrender.com`.
   Free plan, so it sleeps after ~15 min idle (~30-50 s cold start) and its build
   takes a few minutes.
+- **A server Render cannot wake restarts itself.** The free plan sometimes fails
+  to start a sleeping server and then answers every request 503 with
+  `x-render-routing: hibernate-wake-error` until it is redeployed. When the
+  client cannot reach the server (`net/serverRecovery.ts`) it asks
+  `api/wake-server.ts`, a function on the Vercel site, which looks for itself,
+  twice, and calls Render's Deploy Hook only on that exact failure. Needs
+  `RENDER_DEPLOY_HOOK_URL` on Vercel (Production); without it nothing is
+  restarted. Never turn it into a timer: a timer that checks the server keeps it
+  awake.
 - **Database → Neon Postgres.** Credentials only in the gitignored `.env.local`
   and in Render's env. `migrate()` runs on the server's boot and is idempotent,
   so schema changes land with the deploy that carries them.

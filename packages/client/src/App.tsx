@@ -26,6 +26,7 @@ import { readPlayEntry, playEntryUrl } from "./game/entry.js";
 import { refreshSeasonalTheme } from "./game/seasonal.js";
 import { verifyEmail } from "./net/auth.js";
 import { useChallenges } from "./net/challenges.js";
+import { ServerRecoveryBanner } from "./components/ServerRecoveryBanner.js";
 import { Toast } from "./components/Toast.js";
 import type { ToastMessage } from "./game/useGreed.js";
 import { useT } from "./i18n/i18n.js";
@@ -645,6 +646,7 @@ export function App() {
           />
         ))}
       <Toast toast={challengeToast} />
+      <ServerRecoveryBanner />
     </BetaActiveContext.Provider>
   );
 }

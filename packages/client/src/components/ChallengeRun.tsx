@@ -8,6 +8,7 @@ import { canToggleLock, isLastHeldDie as lastHeld } from "@greed/core";
 import { useChallengeRun, type PlayMove, type RunView } from "../game/useChallengeRun.js";
 import { useSeasonalGame } from "../game/useSeasonalGame.js";
 import { useGameSounds, useRollSound } from "../game/useGameSounds.js";
+import { useServerBack } from "../net/serverRecovery.js";
 import { Die } from "./Die.js";
 import { Button } from "../ui/index.js";
 import { rollCall } from "../game/rollCall.js";
@@ -56,6 +57,7 @@ export function ChallengeRun({
   const { appearance } = useAppearance();
   const run = useChallengeRun(initial, playMove, resumeRun);
   useSeasonalGame();
+  useServerBack(() => run.retrySync()); // does nothing unless a move is in doubt
   const [holdNotice, setHoldNotice] = useState(false);
   const reportedFinish = useRef(false);
   useEffect(() => setHoldNotice(false), [run.state]);

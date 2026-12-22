@@ -4,7 +4,16 @@
  * nothing is lost), and exposes sign-up / log-in / log-out.
  */
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { useServerBack } from "../net/serverRecovery.js";
 import type { ReactNode } from "react";
 import {
   ApiError,
@@ -161,6 +170,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // round shows people a step that doesn't exist.
   const [verificationRequired, setVerificationRequired] = useState(false);
 
+  // The server was stuck and has been restarted: if the session never got
+  // confirmed, nothing else would try again until the next launch.
+  const confirmed = useRef(false);
+  const [attempt, setAttempt] = useState(0);
+  useServerBack(() => {
+    if (!confirmed.current) setAttempt((a) => a + 1);
+  });
+
   // Confirm the session in the background and reconcile the profile. The screen
   // is already usable by now if this device remembered the account.
   useEffect(() => {
@@ -182,6 +199,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       try {
         const me = await fetchMe();
         if (cancelled) return;
+        confirmed.current = true;
         setUser(me.user);
         rememberUser(me.user);
         setVerificationRequired(me.verificationRequired ?? false);
@@ -212,7 +230,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [attempt]);
 
   const adopt = useCallback(async (result: AuthResult) => {
     setToken(result.token);

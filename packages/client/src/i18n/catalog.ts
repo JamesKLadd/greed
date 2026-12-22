@@ -604,6 +604,9 @@ export const en = {
   "weekly.tapRow": "Tap a player to see how their best run went.",
   "weekly.weekOf": "Week of {week}",
   "weekly.notReady": "The weekly challenge isn’t available on this server yet. Check back shortly.",
+  "server.restarting":
+    "The game server got stuck, so it’s being restarted. About two minutes — no need to reload.",
+  "server.back": "The game server is back.",
   "online.waking": "Waking up the game server…",
   "online.wakingNote":
     "It naps when nobody is playing, so the first connection of the day can take up to a minute. Hang tight.",
@@ -2105,6 +2108,9 @@ export const es: Record<MsgKey, string> = {
   "weekly.weekOf": "Semana del {week}",
   "weekly.notReady":
     "El reto semanal aún no está disponible en este servidor. Vuelve dentro de un rato.",
+  "server.restarting":
+    "El servidor del juego se ha atascado y se está reiniciando. Unos dos minutos; no hace falta recargar.",
+  "server.back": "El servidor del juego ha vuelto.",
   "online.waking": "Despertando el servidor…",
   "online.wakingNote":
     "Se duerme cuando nadie juega, así que la primera conexión del día puede tardar hasta un minuto. Un momento.",
@@ -3598,6 +3604,9 @@ export const fr: Record<MsgKey, string> = {
   "weekly.weekOf": "Semaine du {week}",
   "weekly.notReady":
     "Le défi hebdomadaire n’est pas encore disponible sur ce serveur. Revenez bientôt.",
+  "server.restarting":
+    "Le serveur de jeu s'est bloqué et redémarre. Environ deux minutes ; inutile de recharger.",
+  "server.back": "Le serveur de jeu est de retour.",
   "online.waking": "Réveil du serveur de jeu…",
   "online.wakingNote":
     "Il se met en veille quand personne ne joue : la première connexion de la journée peut prendre jusqu'à une minute. Patientez.",

@@ -9,6 +9,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { DAILY_TURNS, dailyKey, msUntilNextDaily } from "@greed/core";
+import { useServerBack } from "../net/serverRecovery.js";
 import { ChallengeRun } from "../components/ChallengeRun.js";
 import { ChallengePersonalBest } from "../components/ChallengePersonalBest.js";
 import {
@@ -187,6 +188,12 @@ export function DailyScreen({
       requestSession.current += 1;
     };
   }, [authStatus, user?.id, load]);
+
+  // Restarted after failing to wake: pick up where the load gave out. A run on
+  // screen reconciles itself (see ChallengeRun).
+  useServerBack(() => {
+    if (authStatus === "authed" && error && !runView && !loading && !starting) void load();
+  });
 
   /** The run is over: the server already has the score, so just re-read it. */
   const onFinished = useCallback(

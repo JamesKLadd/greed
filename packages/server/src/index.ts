@@ -32,7 +32,13 @@ const httpServer = createServer((req, res) => {
     .then((handled) => {
       if (handled) return;
       if (req.url === "/health" || req.url === "/") {
-        res.writeHead(200, { "content-type": "text/plain", "X-Greed-Version": version });
+        res.writeHead(200, {
+          "content-type": "text/plain",
+          "X-Greed-Version": version,
+          // The game polls this while the server is being restarted
+          // (client/net/serverRecovery.ts), and it says nothing private.
+          "Access-Control-Allow-Origin": "*",
+        });
         res.end("Greed server OK");
         return;
       }

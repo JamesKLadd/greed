@@ -17,6 +17,7 @@ import { canToggleLock, diceToRoll, getLegalActions } from "@greed/core";
 import { toastFor, type ToastMessage } from "../game/toasts.js";
 import { SERVER_URL } from "../game/online.js";
 import { loadProfile } from "../game/profile.js";
+import { reportUnreachable } from "./serverRecovery.js";
 import { getToken } from "./auth.js";
 
 const TOKEN_KEY = "greed-token";
@@ -609,7 +610,9 @@ export function useOnlineGame(autoJoin?: { code: string; name: string }): Online
     const ws = new WebSocket(SERVER_URL);
     wsRef.current = ws;
     ws.onmessage = (e) => handleMessage(e.data.toString());
+    let opened = false;
     ws.onopen = () => {
+      opened = true;
       for (const m of queueRef.current) ws.send(encode(m));
       queueRef.current = [];
       // Keep the line warm. The server pings too, but only one end needs to be
@@ -620,6 +623,7 @@ export function useOnlineGame(autoJoin?: { code: string; name: string }): Online
       }, KEEPALIVE_MS);
     };
     ws.onerror = () => {
+      if (!opened) reportUnreachable();
       // While retrying, a failed attempt is expected and the banner already
       // says what is happening — an error card on top of it would only be noise.
       if (reconnectingRef.current) return;

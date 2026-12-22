@@ -20,6 +20,7 @@ import {
   weeklyAllowance,
   type AttemptPeriod,
 } from "@greed/core";
+import { useServerBack } from "../net/serverRecovery.js";
 import { ChallengeRun } from "../components/ChallengeRun.js";
 import { ChallengePersonalBest } from "../components/ChallengePersonalBest.js";
 import {
@@ -236,6 +237,15 @@ export function WeeklyScreen({ onBack, onSignIn, onFriends, onRollData }: Weekly
       requestSession.current += 1;
     };
   }, [authStatus, user?.id, load]);
+
+  // Restarted after failing to wake: pick up where the load gave out. A run on
+  // screen reconciles itself (see ChallengeRun).
+  useServerBack(() => {
+    if (authStatus !== "authed" || runView || loading || starting) return;
+    if (!error && !unavailable) return;
+    setUnavailable(false);
+    void load();
+  });
 
   /** An attempt is over: the server already has the score, so re-read it. */
   const onFinished = useCallback(
