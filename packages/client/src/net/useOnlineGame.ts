@@ -15,6 +15,8 @@ import {
 } from "@greed/protocol";
 import { canToggleLock, diceToRoll, getLegalActions } from "@greed/core";
 import { toastFor, type ToastMessage } from "../game/toasts.js";
+import { useT } from "../i18n/i18n.js";
+import { onlineErrorText } from "../i18n/onlineError.js";
 import { SERVER_URL } from "../game/online.js";
 import { loadProfile } from "../game/profile.js";
 import { reportUnreachable } from "./serverRecovery.js";
@@ -78,6 +80,9 @@ const OUTCOME_HOLD_MS = 2100;
  * nobody else can see.
  */
 const MAX_PENDING = 3;
+
+/** The server's close code for "your seat was resumed on another connection". */
+const SEAT_TAKEN = 4001;
 
 /** Backoff between reconnection attempts, in ms (the last value repeats). */
 const RECONNECT_DELAYS = [400, 1000, 2000, 4000, 8000, 15000];
@@ -192,6 +197,9 @@ export interface OnlineController {
  * explicit choice, and rejoining an old game as well would seat you twice.
  */
 export function useOnlineGame(autoJoin?: { code: string; name: string }): OnlineController {
+  const t = useT();
+  const tRef = useRef(t);
+  tRef.current = t; // the socket outlives any one render
   const { enabled } = useBeta();
   const { appearance } = useAppearance();
   const presentation = useRef<BetaLook>();
@@ -569,7 +577,7 @@ export function useOnlineGame(autoJoin?: { code: string; name: string }): Online
           setEmotes((prev) => ({ ...prev, [msg.playerId]: { emote: msg.emote, at: Date.now() } }));
           break;
         case "error":
-          setError(msg.message);
+          setError(onlineErrorText(tRef.current, msg.message));
           pendingActionBoard.current = null;
           setIsPendingAction(false);
           if (reconnectingRef.current) {
@@ -627,19 +635,27 @@ export function useOnlineGame(autoJoin?: { code: string; name: string }): Online
       // While retrying, a failed attempt is expected and the banner already
       // says what is happening — an error card on top of it would only be noise.
       if (reconnectingRef.current) return;
-      setError("Cannot reach the server. Is it running?");
+      setError(tRef.current("online.err.unreachable"));
       setStatus((s) => (s === "connecting" ? "menu" : s));
     };
-    ws.onclose = () => {
+    ws.onclose = (e) => {
       if (wsRef.current !== ws) return; // already replaced by a newer socket
       wsRef.current = null;
       if (keepaliveRef.current != null) window.clearInterval(keepaliveRef.current);
       keepaliveRef.current = null;
       if (closingRef.current) return; // we hung up on purpose
+      if (e.code === SEAT_TAKEN) {
+        // This seat was picked up in another tab. Chasing it would take it
+        // back, and the two would trade it for ever. The token is that tab's
+        // now, so it is left where it is.
+        resetToMenu();
+        setError(tRef.current("online.err.elsewhere"));
+        return;
+      }
       scheduleRetry();
     };
     return ws;
-  }, [handleMessage, scheduleRetry]);
+  }, [handleMessage, scheduleRetry, resetToMenu]);
 
   const send = useCallback(
     (msg: ClientMessage) => {

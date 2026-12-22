@@ -37,6 +37,7 @@ vi.mock("react", () => ({
     }
   },
 }));
+vi.mock("../i18n/i18n.js", () => ({ useT: () => (key: string) => key }));
 vi.mock("../beta/BetaContext.js", () => ({ useBeta: () => ({ enabled: false }) }));
 vi.mock("../beta/AppearanceContext.js", () => ({ useAppearance: () => ({ appearance: {} }) }));
 
@@ -48,7 +49,7 @@ class Socket {
   sent: ClientMessage[] = [];
   onmessage?: (event: { data: string }) => void;
   onopen?: () => void;
-  onclose?: () => void;
+  onclose?: (event: { code: number }) => void;
   onerror?: () => void;
 
   constructor() {
@@ -64,9 +65,9 @@ class Socket {
   receive(message: ServerMessage) {
     this.onmessage?.({ data: encode(message) });
   }
-  close() {
+  close(code = 1006) {
     this.readyState = 3;
-    this.onclose?.();
+    this.onclose?.({ code });
   }
 }
 
@@ -124,6 +125,44 @@ afterEach(() => {
   for (const cleanup of hooks.cleanup.splice(0)) cleanup();
   vi.useRealTimers();
   vi.unstubAllGlobals();
+});
+
+describe("losing the connection", () => {
+  beforeEach(() => {
+    render();
+    vi.advanceTimersByTime(1); // the look for a saved game on the way in; none yet
+  });
+
+  it("goes back for the seat when the line drops", () => {
+    const { socket } = connect();
+    socket.close();
+    expect(render().reconnecting).toBe(true);
+    vi.advanceTimersByTime(1000);
+    expect(Socket.instances).toHaveLength(2);
+  });
+
+  it("stands down when the seat was resumed in another tab, leaving that tab its token", () => {
+    const { socket } = connect();
+    socket.close(4001);
+    const net = render();
+    expect(net.status).toBe("menu");
+    expect(net.reconnecting).toBe(false);
+    expect(net.error).toBe("online.err.elsewhere");
+    vi.advanceTimersByTime(60_000);
+    expect(Socket.instances).toHaveLength(1);
+    expect(localStorage.getItem("greed-token")).toBe("saved-session");
+  });
+
+  it("puts a refusal in the player's language", () => {
+    const net = render();
+    net.joinRoom("ZZZZ", "You");
+    const socket = Socket.instances.at(-1)!;
+    socket.open();
+    socket.receive({ type: "error", message: "No room with that code." });
+    expect(render().error).toBe("online.err.noRoom");
+    socket.receive({ type: "error", message: "Something new." });
+    expect(render().error).toBe("Something new.");
+  });
 });
 
 describe("online action synchronization", () => {

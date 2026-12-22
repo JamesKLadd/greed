@@ -67,6 +67,13 @@ build on every push. Node 20.
   in the active order (sudden death uses its contenders, not the original anchor).
   The next-throw model includes straights/five of a kind built from held dice and
   replacement awards. Never inspect the RNG or seed to choose a bot action.
+- Online seats and connections (`server/reconnect.test.ts`): a player is often
+  back on a new socket before the old one is missed, so a resumed seat lets go of
+  its old socket at once, closing it with 4001, which tells a second tab to stand
+  down instead of chasing the seat. A drop or a return reschedules play only when
+  it is THAT seat's turn: anyone else's would restart a running clock, and during
+  the roll-off it cancelled the timer that starts the game. Closing a room goes
+  through `closeRoom`, which also releases its watchers.
 - Daily challenge: one run per day, 10 turns. The server generates a secret seed,
   owns the move list, and replays it to derive the score. The client never sees a
   seed and never reports a score.

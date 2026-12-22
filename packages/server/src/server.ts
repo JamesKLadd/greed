@@ -122,6 +122,9 @@ const MSG_BURST = 60;
 /** Failed joins allowed per socket before it is cut off — see `onJoin`. */
 const MAX_BAD_JOINS = 20;
 
+/** Close code for a connection whose seat was resumed on another one. */
+const SEAT_TAKEN = 4001;
+
 /** How long a challenge (and the empty room held for it) stays open. */
 const CHALLENGE_TTL_MS = 120_000;
 
@@ -601,7 +604,13 @@ export class GreedServer {
         )
       : Promise.resolve({});
     resolve
-      .then(run)
+      .then((id) => {
+        // Gone while we were looking them up. Its close has already been
+        // handled, so nothing would ever clear a seat given to it now — and a
+        // public room hosted by nobody is one quick match keeps filling and
+        // nobody can start.
+        if (ws.readyState === ws.OPEN) run(id);
+      })
       .catch((err) => this.send(ws, { type: "error", message: (err as Error).message }));
   }
 
@@ -715,12 +724,49 @@ export class GreedServer {
     if (this.alreadyInRoom(ws)) return;
     const found = this.store.findByToken(token);
     if (!found) return this.send(ws, { type: "error", message: "Session expired." });
-    found.seat.ws = ws;
+    const { room, seat } = found;
+    // A phone that changes networks is usually back on a new connection before
+    // the old one has been missed. Let go of the old one here: its eventual
+    // close used to empty the seat under the player who had returned to it, who
+    // then watched a frozen board while a bot played their turns.
+    const stale = seat.ws;
+    if (stale && stale !== ws) {
+      this.detach(stale, seat);
+      // Usually dead already. If it is a second tab instead, the code tells it
+      // to stand down: one that simply lost its connection comes back for the
+      // seat, and the two would take it from each other for ever.
+      stale.close(SEAT_TAKEN, "Seat resumed elsewhere.");
+    }
+    seat.ws = ws;
     // If the table was being held empty, this is the player it was held for.
-    this.resumeRoom(found.room);
-    this.welcome(ws, found.room, found.seat);
-    // Let the rest of the table see them come back online.
-    if (found.room.phase === "in-game") this.broadcastGame(found.room);
+    // Otherwise, if it is their turn, a bot was about to take it for them.
+    if (room.emptyTimer) this.resumeRoom(room);
+    else if (this.isTurnOf(room, seat)) this.scheduleFollowups(room);
+    this.welcome(ws, room, seat);
+  }
+
+  /** Is this seat the one the table is waiting on? */
+  private isTurnOf(room: Room, seat: Seat): boolean {
+    const g = room.game;
+    return g !== null && !g.turn.outcome && g.players[g.turn.playerIndex].id === seat.id;
+  }
+
+  /**
+   * Send every watcher home. Their entry in `spectators` has to go with the
+   * room's own list: a client keeps its socket after being sent back to the
+   * menu, and one still down as watching is refused every other table.
+   */
+  private releaseSpectators(room: Room): void {
+    for (const ws of room.spectators) {
+      this.send(ws, { type: "left" });
+      this.spectators.delete(ws);
+    }
+    room.spectators.clear();
+  }
+
+  /** Is anyone actually here? */
+  private occupied(room: Room): boolean {
+    return room.seats.some((s) => !s.isBot && s.ws !== null);
   }
 
   /**
@@ -736,8 +782,6 @@ export class GreedServer {
     clearTimers(room);
     room.emptyTimer = setTimeout(() => {
       room.emptyTimer = null;
-      for (const ws of room.spectators) this.send(ws, { type: "left" });
-      room.spectators.clear();
       this.closeRoom(room);
     }, EMPTY_ROOM_TTL_MS);
     room.emptyTimer.unref?.();
@@ -854,15 +898,8 @@ export class GreedServer {
         if (room.rematchVotes.has(seat.id)) room.rematchVotes.delete(seat.id);
         else room.rematchVotes.add(seat.id);
 
-        const waitingOn = room.seats.filter((s) => !s.isBot && s.ws !== null);
-        const allIn = waitingOn.length > 0 && waitingOn.every((s) => room.rematchVotes.has(s.id));
-        if (!allIn) return this.broadcastGame(room);
-
-        // Deal a fresh game with the same table — new roll-off, same seats.
-        clearTimers(room);
-        room.rematchVotes.clear();
-        room.game = null;
-        return this.beginRollOff(room);
+        if (!this.rematchIfAllIn(room)) this.broadcastGame(room);
+        return;
       }
 
       case "to-lobby": {
@@ -871,6 +908,9 @@ export class GreedServer {
         room.phase = "lobby";
         room.game = null;
         room.rematchVotes.clear();
+        // As the lobby itself does with anyone who drops: a seat nobody is in
+        // can never ready up, so carrying it back only blocks the next game.
+        room.seats = room.seats.filter((s) => s.isBot || s.ws !== null);
         for (const s of room.seats) if (!s.isBot) s.ready = s.isHost;
         return this.broadcastLobby(room);
       }
@@ -881,6 +921,23 @@ export class GreedServer {
       default:
         return;
     }
+  }
+
+  /**
+   * Deal a fresh game to the same table — new roll-off, same seats — once
+   * everyone still here has voted for it. Asked when a vote is cast AND when
+   * somebody leaves: the last vote outstanding is often from a player who has
+   * gone, and the tally used to sit complete with nothing happening.
+   */
+  private rematchIfAllIn(room: Room): boolean {
+    if (room.game?.phase !== "game-over") return false;
+    const here = room.seats.filter((s) => !s.isBot && s.ws !== null);
+    if (here.length === 0 || !here.every((s) => room.rematchVotes.has(s.id))) return false;
+    clearTimers(room);
+    room.rematchVotes.clear();
+    room.game = null;
+    this.beginRollOff(room);
+    return true;
   }
 
   private onGameAction(room: Room, seat: Seat, action: GameAction): void {
@@ -928,6 +985,9 @@ export class GreedServer {
 
     this.schedule(room, this.cfg.rollOffMs, () => {
       startGame(room, order);
+      // Everyone dropped while the roll-off was on screen: wait for them, as a
+      // game that empties later on does.
+      if (!this.occupied(room)) return this.holdRoom(room);
       this.scheduleFollowups(room);
       this.broadcastGame(room);
     });
@@ -1056,6 +1116,7 @@ export class GreedServer {
       for (const seat of room.seats) this.fileRolls(room, seat, false);
       this.auditTable(room);
     }
+    this.releaseSpectators(room);
     this.store.delete(room);
   }
 
@@ -1175,11 +1236,7 @@ export class GreedServer {
       this.send(ws, { type: "left" });
     }
     // If no connected humans remain, tear the room (and its watchers) down.
-    if (!room.seats.some((s) => !s.isBot && s.ws)) {
-      for (const spectatorWs of room.spectators) this.send(spectatorWs, { type: "left" });
-      room.spectators.clear();
-      this.closeRoom(room);
-    }
+    if (!this.occupied(room)) this.closeRoom(room);
   }
 
   // -------------------------------------------------------------------------
@@ -1222,24 +1279,24 @@ export class GreedServer {
       if (seat.isHost) this.reassignHost(room);
     } else {
       // In-game: keep the seat for reconnection, but keep play moving and tell
-      // the others this player dropped (presence dot + toast).
-      this.scheduleFollowups(room);
-      if (room.game) this.broadcastGame(room);
+      // the others this player dropped (presence dot + toast). Only THEIR turn
+      // needs rescheduling. Doing it for anyone's restarted whoever's clock was
+      // running, and during the roll-off, when there is no game to schedule, it
+      // cancelled the timer that starts one and left the table stuck for good.
+      room.rematchVotes.delete(seat.id);
+      if (this.isTurnOf(room, seat)) this.scheduleFollowups(room);
+      if (room.game && !this.rematchIfAllIn(room)) this.broadcastGame(room);
     }
 
-    if (!room.seats.some((s) => !s.isBot && s.ws)) {
+    if (!this.occupied(room)) {
       // Nobody human left connected. A game in progress is worth holding on to
       // — the player is probably three seconds from being back — but an empty
-      // lobby is not, and its seats are gone already.
-      if (room.phase === "in-game" && room.game) {
-        this.holdRoom(room);
+      // lobby is not, and its seats are gone already. A roll-off is left to
+      // finish, and holds the table itself if they are not back by then.
+      if (room.phase === "in-game") {
+        if (room.game) this.holdRoom(room);
         return;
       }
-      for (const spectatorWs of room.spectators) {
-        this.send(spectatorWs, { type: "left" });
-        this.spectators.delete(spectatorWs);
-      }
-      room.spectators.clear();
       this.closeRoom(room);
       return;
     }
@@ -1254,13 +1311,7 @@ export class GreedServer {
     this.onClose(ws);
     // Walking away is not the same as dropping out: nobody is coming back for a
     // table the last player deliberately left, so it isn't held for them.
-    if (room.emptyTimer) {
-      clearTimeout(room.emptyTimer);
-      room.emptyTimer = null;
-      for (const w of room.spectators) this.send(w, { type: "left" });
-      room.spectators.clear();
-      this.closeRoom(room);
-    }
+    if (this.store.get(room.code) === room && !this.occupied(room)) this.closeRoom(room);
   }
 
   private reassignHost(room: Room): void {
