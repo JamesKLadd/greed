@@ -74,6 +74,11 @@ export function OnlineMenu({ net, onBack }: OnlineMenuProps) {
     net.createRoom(displayName);
   };
 
+  const join = () => {
+    rememberName();
+    net.joinRoom(code, displayName);
+  };
+
   return (
     <Screen tagline={t("onlineMenu.tagline")}>
       {net.error && (
@@ -116,17 +121,19 @@ export function OnlineMenu({ net, onBack }: OnlineMenuProps) {
         <input
           className="seats-config__name join-row__code"
           value={code}
-          maxLength={4}
           placeholder={t("onlineMenu.roomCodePlaceholder")}
-          onChange={(e) => setCode(e.target.value.toUpperCase())}
-        />
-        <Button
-          disabled={code.length < 4}
-          onClick={() => {
-            rememberName();
-            net.joinRoom(code, displayName);
+          autoCapitalize="characters"
+          autoComplete="off"
+          autoCorrect="off"
+          spellCheck={false}
+          enterKeyHint="go"
+          // Codes are pasted out of messages, spaces and all.
+          onChange={(e) => setCode(e.target.value.replace(/\s/g, "").toUpperCase().slice(0, 4))}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && code.length === 4) join();
           }}
-        >
+        />
+        <Button disabled={code.length < 4} onClick={join}>
           {t("onlineMenu.join")}
         </Button>
         <Button

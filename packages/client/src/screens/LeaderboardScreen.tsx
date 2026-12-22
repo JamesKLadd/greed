@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   fetchDailyBest,
   fetchLeaderboard,
@@ -18,6 +18,7 @@ import { apiErrorText } from "../i18n/apiError.js";
 import { formatDay } from "../i18n/dates.js";
 import type { MsgKey } from "../i18n/i18n.js";
 import { teamName } from "../game/teams.js";
+import { useServerBack } from "../net/serverRecovery.js";
 import { Button, Screen } from "../ui/index.js";
 import { ChallengeAvatar } from "../components/ChallengeAvatar.js";
 import "../styles/leaderboard-portraits.css";
@@ -47,25 +48,40 @@ export function LeaderboardScreen({ onBack }: { onBack: () => void }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  /** The latest request. Tabs are quicker to tap than boards are to arrive, and
+   *  all the career boards share one slot: a slow reply for the tab just left
+   *  used to land under the heading of the tab now open. */
+  const latest = useRef(0);
   const load = useCallback(
     (which: Tab) => {
+      const request = ++latest.current;
       setLoading(true);
       setError(null);
-      const done = () => setLoading(false);
-      const fail = (err: unknown) => setError(apiErrorText(t, err, "board.loadFailed"));
+      const current = () => request === latest.current;
+      const show =
+        <T,>(set: (value: T) => void) =>
+        (value: T) => {
+          if (current()) set(value);
+        };
+      const done = () => {
+        if (current()) setLoading(false);
+      };
+      const fail = (err: unknown) => {
+        if (current()) setError(apiErrorText(t, err, "board.loadFailed"));
+      };
       if (which === "history") {
         fetchMatches()
-          .then((r) => setMatches(r.matches))
+          .then(show((r) => setMatches(r.matches)))
           .catch(fail)
           .finally(done);
       } else if (which === "daily") {
-        fetchDailyBest().then(setDaily).catch(fail).finally(done);
+        fetchDailyBest().then(show(setDaily)).catch(fail).finally(done);
       } else if (which === "weekly") {
         // A server that predates the weekly 404s here; the shared `fail` shows
         // that as a message rather than an empty board with no explanation.
-        fetchWeeklyBest().then(setWeekly).catch(fail).finally(done);
+        fetchWeeklyBest().then(show(setWeekly)).catch(fail).finally(done);
       } else {
-        fetchLeaderboard(which).then(setBoard).catch(fail).finally(done);
+        fetchLeaderboard(which).then(show(setBoard)).catch(fail).finally(done);
       }
     },
     [t],
@@ -74,6 +90,10 @@ export function LeaderboardScreen({ onBack }: { onBack: () => void }) {
   useEffect(() => {
     load(tab);
   }, [tab, load]);
+
+  useServerBack(() => {
+    if (error) load(tab);
+  });
 
   const signedOut = authStatus !== "authed";
 
@@ -115,13 +135,20 @@ export function LeaderboardScreen({ onBack }: { onBack: () => void }) {
         )}
       </div>
 
-      {error && <div className="banner banner--sd">{error}</div>}
+      {error && (
+        <div className="banner banner--sd board-error" role="alert">
+          <span>{error}</span>
+          <Button variant="ghost" onClick={() => load(tab)}>
+            {t("common.tryAgain")}
+          </Button>
+        </div>
+      )}
       {loading && <p className="daily__status">{t("board.loading")}</p>}
 
       {/* The career boards. Spelled out as "is a career category" rather than
           "isn't history": a third kind of tab arrived, and the loose test drew
           the last career board underneath it. */}
-      {!loading && isCareer(tab) && board && (
+      {!loading && !error && isCareer(tab) && board && (
         <>
           {/* What these boards measure changed when they stopped ranking the
               profile a client uploads and started ranking games the server ran

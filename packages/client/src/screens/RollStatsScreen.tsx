@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { dailyKey, weekStartMs } from "@greed/core";
 import {
   CLOSE_CALL,
@@ -148,7 +148,12 @@ export function RollStatsScreen({
   const guest = scope === "me" && authStatus !== "authed";
   const isGames = view === "games" || view === "local" || view === "online";
 
+  /** The latest request: a slow reply for a tab already left must not fill in
+   *  the tab now open, where its numbers would be read as that window's. */
+  const latest = useRef(0);
   const load = useCallback(async () => {
+    const request = ++latest.current;
+    const current = () => request === latest.current;
     setLoading(true);
     setProblem(null);
     try {
@@ -156,6 +161,7 @@ export function RollStatsScreen({
         setData(deviceData(days));
       } else {
         const summary = await fetchRollSummary(viewing, view, days, account ?? undefined);
+        if (!current()) return;
         setData({
           summary,
           guest: false,
@@ -164,6 +170,7 @@ export function RollStatsScreen({
         if (summary.username) setAccount(summary.username);
       }
     } catch (err) {
+      if (!current()) return;
       if (isNoSuchAccount(err)) {
         // Stay on what was showing; say so beside the box it was typed in.
         setAccountProblem(t("rollData.account.notFound", { name: account ?? "" }));
@@ -177,7 +184,7 @@ export function RollStatsScreen({
           : apiErrorText(t, err, "rollData.failed"),
       );
     } finally {
-      setLoading(false);
+      if (current()) setLoading(false);
     }
   }, [guest, viewing, account, view, days, t]);
 
@@ -187,11 +194,15 @@ export function RollStatsScreen({
   }, [authStatus, load]);
 
   // Who is playing covers every mode, so it follows the window but not the view.
+  const latestActivity = useRef(0);
   const loadActivity = useCallback(async () => {
+    const request = ++latestActivity.current;
     setActivityFailed(false);
     try {
-      setActivity(await fetchRollActivity(days));
+      const next = await fetchRollActivity(days);
+      if (request === latestActivity.current) setActivity(next);
     } catch {
+      if (request !== latestActivity.current) return;
       setActivity(null);
       setActivityFailed(true);
     }

@@ -6,6 +6,7 @@ import { getLegalActions } from "@greed/core";
 import type { OnlineController } from "../net/useOnlineGame.js";
 import { GameShell } from "./GameShell.js";
 import { GameOver } from "../components/GameOver.js";
+import { ConfirmDialog } from "../components/ConfirmDialog.js";
 import { RulesModal } from "../components/RulesModal.js";
 import { TurnHistory } from "../components/TurnHistory.js";
 import { EmoteBar } from "../components/EmoteBar.js";
@@ -31,6 +32,8 @@ export function OnlineGameScreen({
   const t = useT();
   const beta = useBetaActive();
   const { appearance } = useAppearance();
+  /** Leaving gives up the seat for good, so mid-game it asks first. */
+  const [leaving, setLeaving] = useState(false);
   const [sceneOverlay, setSceneOverlay] = useState<SceneOverlay>(null);
   const sceneActive =
     beta && !(import.meta.env.DEV && new URLSearchParams(window.location.search).has("old-table"));
@@ -62,7 +65,7 @@ export function OnlineGameScreen({
     canAct: canAct && !net.isPendingAction,
     isRolling: net.isRolling,
     youId: recordResults && !net.isSpectator ? net.youId : null,
-    blockingOverlayActive: sceneActive && sceneOverlay !== null,
+    blockingOverlayActive: leaving || (sceneActive && sceneOverlay !== null),
     onRoll: net.roll,
     onBank: net.bank,
     onToggleDie: net.toggleDie,
@@ -75,6 +78,7 @@ export function OnlineGameScreen({
   }, [externalOverlayActive]);
   useEffect(() => {
     if (mandatoryOverlayActive) {
+      setLeaving(false);
       setShowRules(false);
       setShowHistory(false);
     }
@@ -126,7 +130,9 @@ export function OnlineGameScreen({
       barLeft={
         <BarButton
           name="menu"
-          onClick={net.leave}
+          onClick={() =>
+            net.isSpectator || state.phase === "game-over" ? net.leave() : setLeaving(true)
+          }
           className={sceneActive ? "scene-back" : undefined}
           aria-label={sceneActive ? t("bar.leave") : undefined}
         >
@@ -186,6 +192,15 @@ export function OnlineGameScreen({
               secondaryLabel={t("gameOver.backToLobby")}
               onMenu={net.leave}
               menuLabel={t("common.leavePlain")}
+            />
+          )}
+          {leaving && !mandatoryOverlayActive && (
+            <ConfirmDialog
+              title={t("confirm.leaveTitle")}
+              body={t("confirm.onlineBody")}
+              confirmLabel={t("common.leavePlain")}
+              onCancel={() => setLeaving(false)}
+              onConfirm={net.leave}
             />
           )}
           {!mandatoryOverlayActive && chrome.showRules && (

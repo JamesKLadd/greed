@@ -11,6 +11,7 @@ import {
 } from "@greed/core";
 import { getPool, migrate, prune, query } from "./db.js";
 import { dailyBest, weeklyBest } from "./leaderboards.js";
+import { publicProfile } from "./social.js";
 import { playDailyMove } from "./daily.js";
 import { playWeeklyMove, weeklyStatus } from "./weekly.js";
 import { preserveChallengeScores } from "./challenge-scores.js";
@@ -212,6 +213,21 @@ describe.skipIf(!process.env.CHALLENGE_TEST_DATABASE_URL)(
       expect(finished.todayHidden).toBe(false);
       expect(finished.entries.map((entry) => entry.score)).toEqual([9000, 5000, 1000]);
       expect(finished.yourBest).toMatchObject({ score: 1000, rank: 3 });
+    });
+
+    it("puts a career daily best on the profile card, but never today's before it is played", async () => {
+      await run("daily", winner, 400, 5000);
+      await run("daily", winner, 0, 9000);
+      await prune(); // the old run is gone; its score and its date are not
+      const seenBy = async (viewer: string) => {
+        const { dailyBest: best, dailyRuns } = await publicProfile(viewer, "winner");
+        return { best, dailyRuns };
+      };
+      expect(await seenBy(rival)).toEqual({ best: 5000, dailyRuns: 2 });
+      expect(await seenBy(winner)).toEqual({ best: 9000, dailyRuns: 2 });
+      await run("daily", rival, 0, 1000);
+      await prune();
+      expect(await seenBy(rival)).toEqual({ best: 9000, dailyRuns: 2 });
     });
 
     it("shows the current weekly result immediately and only improves its standing score", async () => {

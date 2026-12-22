@@ -8,6 +8,7 @@ import { cleanBetaIdentity, type BetaIdentity } from "@greed/protocol";
  * strangers no channel to push anything at you.
  */
 
+import { dailyKey } from "@greed/core";
 import { query } from "./db.js";
 import { AccountError } from "./accounts.js";
 import { onlineAmong } from "./presence.js";
@@ -208,9 +209,17 @@ export async function publicProfile(viewerId: string, username: unknown): Promis
   else if (rel.rows[0]?.status === "accepted") relation = "friends";
   else if (rel.rows[0]) relation = rel.rows[0].requester_id === viewerId ? "outgoing" : "incoming";
 
+  // From the permanent records, not daily_runs: those go after a month, so a
+  // career best set in the autumn was gone by Christmas. And today's score is
+  // held back from anyone who hasn't played today, here as on every board.
   const daily = await query<{ best: number | null; runs: string }>(
-    `SELECT MAX(score) AS best, COUNT(*)::text AS runs FROM daily_runs WHERE user_id = $1`,
-    [target.id],
+    `SELECT (SELECT MAX(score) FROM daily_scores
+              WHERE user_id = $1
+                AND (day < $3::date OR $1 = $2 OR EXISTS (
+                      SELECT 1 FROM daily_completions WHERE user_id = $2 AND day = $3::date))
+            ) AS best,
+            (SELECT COUNT(*) FROM daily_completions WHERE user_id = $1)::text AS runs`,
+    [target.id, viewerId, dailyKey()],
   );
   // The career tally, the same figure the boards rank and the daily screen
   // shows. It used to be recomputed here from the runs, to avoid a profile copy

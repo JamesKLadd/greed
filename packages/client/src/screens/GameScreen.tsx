@@ -9,6 +9,7 @@ import { useGameChrome } from "../game/useGameChrome.js";
 import { recordLocalRollGame } from "../game/rollRecords.js";
 import { GameShell } from "./GameShell.js";
 import { GameOver } from "../components/GameOver.js";
+import { ConfirmDialog } from "../components/ConfirmDialog.js";
 import { RulesModal } from "../components/RulesModal.js";
 import { TurnHistory } from "../components/TurnHistory.js";
 import { RollOffView } from "../components/RollOffView.js";
@@ -50,12 +51,15 @@ export function GameScreen({ setup, onExit, recordResults = true }: GameScreenPr
   const t = useT();
   const betaActive = useBetaActive();
   const { appearance } = useAppearance();
+  /** Leaving or restarting a game with throws in it asks first. */
+  const [confirming, setConfirming] = useState<"leave" | "restart" | null>(null);
   const [sceneOverlay, setSceneOverlay] = useState<SceneOverlay>(null);
   // Development rollback for comparing the previous beta table with Table C.
   const sceneActive =
     betaActive &&
     !(import.meta.env.DEV && new URLSearchParams(window.location.search).has("old-table"));
 
+  const underway = state.phase !== "game-over" && state.log.some((e) => e.type === "roll");
   const canAct = !state.players[state.turn.playerIndex].isBot;
   // Seat the human at the bottom of the table. Without this the bottom seat is
   // whoever the roll-off put first, so in a solo game "your" seat wanders — and
@@ -80,7 +84,7 @@ export function GameScreen({ setup, onExit, recordResults = true }: GameScreenPr
     playedHere: recordResults && humans.length > 0,
     rollsFor: ctl.rollsFor,
     rollOffActive: ctl.rollOffActive,
-    blockingOverlayActive: sceneActive && sceneOverlay !== null,
+    blockingOverlayActive: confirming !== null || (sceneActive && sceneOverlay !== null),
     onRoll: ctl.roll,
     onBank: ctl.bank,
     onToggleDie: ctl.toggleDie,
@@ -94,6 +98,7 @@ export function GameScreen({ setup, onExit, recordResults = true }: GameScreenPr
   }, [externalOverlayActive]);
   useEffect(() => {
     if (mandatoryOverlayActive) {
+      setConfirming(null);
       setShowRules(false);
       setShowHistory(false);
     }
@@ -121,7 +126,7 @@ export function GameScreen({ setup, onExit, recordResults = true }: GameScreenPr
       barLeft={
         <BarButton
           name="menu"
-          onClick={onExit}
+          onClick={() => (underway ? setConfirming("leave") : onExit())}
           className={sceneActive ? "scene-back" : undefined}
           aria-label={sceneActive ? t("scene.back") : undefined}
         >
@@ -156,7 +161,8 @@ export function GameScreen({ setup, onExit, recordResults = true }: GameScreenPr
             name="restart"
             onClick={() => {
               setSceneOverlay(null);
-              ctl.restart();
+              if (underway) setConfirming("restart");
+              else ctl.restart();
             }}
             title={t("bar.restart")}
           >
@@ -175,6 +181,19 @@ export function GameScreen({ setup, onExit, recordResults = true }: GameScreenPr
               unlocked={chrome.unlocked}
               onPlayAgain={() => ctl.restart()}
               onMenu={onExit}
+            />
+          )}
+          {confirming && underway && (
+            <ConfirmDialog
+              title={t(confirming === "leave" ? "confirm.leaveTitle" : "confirm.restartTitle")}
+              body={t("confirm.localBody")}
+              confirmLabel={t(confirming === "leave" ? "common.leavePlain" : "bar.restart")}
+              onCancel={() => setConfirming(null)}
+              onConfirm={() => {
+                setConfirming(null);
+                if (confirming === "leave") onExit();
+                else ctl.restart();
+              }}
             />
           )}
           {!mandatoryOverlayActive && chrome.showRules && (

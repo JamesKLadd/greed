@@ -1314,6 +1314,19 @@
   line-height: var(--lh-body);
 }
 
+.confirm-dialog__body {
+  margin: 0;
+  text-align: center;
+  line-height: var(--lh-body);
+}
+.board-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px 16px;
+}
+
 /* ---------- Server being restarted (net/serverRecovery.ts) ----------
    At the top, clear of the toasts and of every screen's own buttons. */
 .server-recovery {
