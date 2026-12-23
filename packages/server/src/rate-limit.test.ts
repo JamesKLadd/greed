@@ -1,5 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { clientKey, rateLimit, resetRateLimits } from "./rate-limit.js";
+import {
+  clientKey,
+  loginAllowed,
+  loginFailed,
+  loginSucceeded,
+  rateLimit,
+  resetRateLimits,
+} from "./rate-limit.js";
 
 afterEach(() => {
   resetRateLimits();
@@ -38,6 +45,27 @@ describe("rateLimit", () => {
   });
 });
 
+describe("wrong passwords", () => {
+  it("stops an account listening after enough, wherever they came from, then recovers", () => {
+    vi.useFakeTimers();
+    for (let i = 0; i < 20; i++) {
+      expect(loginAllowed("user-1"), `try ${i + 1}`).toBe(true);
+      loginFailed("user-1");
+    }
+    expect(loginAllowed("user-1")).toBe(false);
+    expect(loginAllowed("user-2")).toBe(true);
+    vi.advanceTimersByTime(15 * 60_000 + 1);
+    expect(loginAllowed("user-1")).toBe(true);
+  });
+
+  it("forgets them once the owner gets in", () => {
+    for (let i = 0; i < 19; i++) loginFailed("user-1");
+    loginSucceeded("user-1");
+    for (let i = 0; i < 19; i++) loginFailed("user-1");
+    expect(loginAllowed("user-1")).toBe(true);
+  });
+});
+
 describe("clientKey", () => {
   it("prefers the original client from x-forwarded-for", () => {
     // Render terminates TLS at a proxy, so the socket address is the proxy's;
@@ -45,6 +73,15 @@ describe("clientKey", () => {
     expect(clientKey({ "x-forwarded-for": "203.0.113.7, 10.0.0.1" }, "10.0.0.1")).toBe(
       "203.0.113.7",
     );
+  });
+
+  it("believes Cloudflare over a header the caller can write", () => {
+    // Render adds to an incoming x-forwarded-for, so its first entry is the
+    // caller's own invention; a new one per request walked past every limit.
+    const keys = ["198.51.100.1", "198.51.100.2"].map((fake) =>
+      clientKey({ "cf-connecting-ip": "203.0.113.7", "x-forwarded-for": `${fake}, 203.0.113.7` }),
+    );
+    expect(new Set(keys)).toEqual(new Set(["203.0.113.7"]));
   });
 
   it("falls back to the socket address, then to a constant", () => {

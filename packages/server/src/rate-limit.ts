@@ -59,15 +59,48 @@ export function resetRateLimits(): void {
   windows.clear();
 }
 
+/** Wrong passwords one ACCOUNT takes, from anywhere, before it stops listening. */
+const FAILED_LOGINS = 20;
+const FAILED_LOGIN_MS = 15 * 60_000;
+
 /**
- * Best-effort client identity. Render (like most platforms) terminates TLS at a
- * proxy, so the socket address is the proxy's — prefer the left-most entry of
- * x-forwarded-for, which is the original client.
+ * May anyone try this account's password right now?
+ *
+ * The per-address limit stops one machine guessing; this stops many, or one
+ * that keeps changing its address. Only failures count, so the owner signing in
+ * on several devices never meets it, and people already signed in stay signed
+ * in: all it can cost them, if somebody is hammering their name, is waiting to
+ * sign in somewhere new.
+ */
+export function loginAllowed(account: string): boolean {
+  const w = windows.get(`failed:${account}`);
+  return !w || w.resetAt <= Date.now() || w.count < FAILED_LOGINS;
+}
+
+export function loginFailed(account: string): void {
+  rateLimit("failed", account, FAILED_LOGINS, FAILED_LOGIN_MS);
+}
+
+export function loginSucceeded(account: string): void {
+  windows.delete(`failed:${account}`);
+}
+
+/**
+ * Who is asking, for counting against.
+ *
+ * Render sits behind Cloudflare, which sets `cf-connecting-ip` itself and
+ * refuses a request that arrives already carrying one, so that is the address
+ * to believe. x-forwarded-for is not: Render ADDS to whatever the caller sent,
+ * so its first entry is anything the caller likes. Taken on trust, a made-up
+ * address per request walked straight past the login limit (checked against the
+ * live server). It is only the fallback, for a host with no Cloudflare.
  */
 export function clientKey(
   headers: Record<string, string | string[] | undefined>,
   socketIp = "",
 ): string {
+  const cf = headers["cf-connecting-ip"];
+  if (typeof cf === "string" && cf.trim()) return cf.trim();
   const fwd = headers["x-forwarded-for"];
   const raw = Array.isArray(fwd) ? fwd[0] : fwd;
   const first = raw?.split(",")[0]?.trim();

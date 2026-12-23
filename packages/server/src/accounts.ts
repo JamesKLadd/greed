@@ -1,3 +1,4 @@
+import { loginAllowed, loginFailed, loginSucceeded } from "./rate-limit.js";
 import {
   cleanAdventProgress,
   cleanBetaIdentity,
@@ -492,10 +493,23 @@ export async function login(input: { login: unknown; password: unknown }): Promi
     throw new AccountError(400, "Enter your email/username and password.", "login.missing");
   }
   const user = await findByEmailOrUsername(input.login.trim());
+  // By account, so its email and its username are one target and not two; a name
+  // nobody has is counted just the same, or the refusal would say who exists.
+  const target = user?.id ?? input.login.trim().toLowerCase().slice(0, 254);
+  if (!loginAllowed(target)) {
+    throw new AccountError(
+      429,
+      "Too many attempts. Please wait a moment and try again.",
+      "rate.limited",
+    );
+  }
   // Always hash, even when there is nothing to compare against.
   const ok = await verifyPassword(input.password, user ? user.password_hash : DECOY_HASH);
-  if (!user || !ok)
+  if (!user || !ok) {
+    loginFailed(target);
     throw new AccountError(401, "Incorrect email/username or password.", "login.bad");
+  }
+  loginSucceeded(target);
 
   return {
     token: await signSession({ sub: user.id, username: user.username }),
