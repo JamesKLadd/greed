@@ -75,6 +75,14 @@
 
 /* An icon beside a label sits on its middle, not on its baseline. */
 .challenge-lobby .btn > svg,
+.replay-card .btn > svg,
 .reminder-offer h3 > svg {
   vertical-align: -0.15em;
+}
+
+.challenge-lobby__latest .growth-share {
+  margin-top: 6px;
+}
+.challenge-lobby__latest .growth-share__feedback:empty {
+  display: none;
 }

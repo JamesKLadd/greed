@@ -246,6 +246,10 @@ build on every push. Node 20.
   wrong. Winners' runs are kept for good as FRAMES in `winner_replays`, so a rule
   change cannot rewrite them; if copying them fails, skip pruning that kind.
   Turn buttons keep each turn's result hidden until it has been watched.
+  `weekly_last` holds each player's last finished attempt, best or not, written
+  inside `settle`'s one statement. Sharing it copies the frames to `shared_runs`
+  under a random id (`/?run=<id>`, open to anyone, 90 days); nothing is public
+  until the player presses Share.
 - Reminders (`server/src/reminders.ts`, `net/push.ts`, `public/sw.js`): opt-in
   web push. Daily streak (3+), weekly streak (2+, Sunday), the holiday Daily,
   and losing first place in the weekly; the timed ones only to players who have

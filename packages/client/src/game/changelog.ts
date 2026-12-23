@@ -29,6 +29,7 @@ export const RELEASES: Release[] = [
     notes: [
       "See how your run went after every Daily and Weekly: a verdict, your luckiest and unluckiest throws, and every turn at a glance",
       "Watch any run on the board, and past winners' runs",
+      "Watch your last Weekly run back even when it wasn't your best, and share it with a link anyone can open",
       "Turn on reminders for streaks, holiday prizes and losing first place in the Weekly",
       "Fixed the pause before the dice moved that gave away a bust on the last turn of a daily or weekly challenge, and made every challenge roll a little quicker",
       "If the game server fails to wake up it now restarts itself, with a message while you wait",

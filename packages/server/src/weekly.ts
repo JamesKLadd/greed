@@ -104,6 +104,8 @@ export interface WeeklyStatus {
   week: string;
   /** The player's best attempt this week, if they've finished one. */
   best: WeeklyResult | null;
+  /** Their most recent attempt this week, which can be watched and shared; best or not. */
+  last: { score: number } | null;
   /** Attempts the player has finished this week. */
   attempts: number;
   /**
@@ -409,6 +411,10 @@ async function settle(userId: string, run: OpenRun): Promise<WeeklyResult> {
      ), completion AS (
        INSERT INTO weekly_completions (user_id, week) SELECT user_id, week FROM kept
        ON CONFLICT (user_id, week) DO NOTHING
+     ), last AS (
+       INSERT INTO weekly_last (user_id, week, seed, moves, score) VALUES ($1, $2, $10, $11, $3)
+       ON CONFLICT (user_id) DO UPDATE SET week = EXCLUDED.week, seed = EXCLUDED.seed,
+         moves = EXCLUDED.moves, score = EXCLUDED.score, finished_at = now()
      )
      DELETE FROM weekly_open WHERE user_id = $1`,
     [
@@ -767,9 +773,14 @@ export async function weeklyStatus(
   // rather than derived on the screen: only the server knows which day it is in
   // the challenge zone, and only it can count what has been spent today.
   const ration = await standing(userId, week, dailyKey());
+  const last = await query<{ score: number }>(
+    `SELECT score FROM weekly_last WHERE user_id = $1 AND week = $2`,
+    [userId, week],
+  );
 
   return {
     week,
+    last: last.rows[0] ?? null,
     best: own
       ? {
           score: own.score,

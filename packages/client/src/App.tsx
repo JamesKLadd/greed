@@ -20,7 +20,12 @@ import type { StatsScope, StatsView } from "./net/rollStats.js";
 import { ChallengeInvite } from "./components/ChallengeInvite.js";
 import { type MatchSetup } from "./game/setup.js";
 import { useAuth } from "./game/auth.js";
-import { readRoomInvitation, clearRoomInvitation } from "./game/share.js";
+import {
+  readRoomInvitation,
+  clearRoomInvitation,
+  clearRunLink,
+  runFromLink,
+} from "./game/share.js";
 import { flushGrowthEvents, recordGrowthEvent } from "./game/growth.js";
 import { readPlayEntry, playEntryUrl } from "./game/entry.js";
 import { refreshSeasonalTheme } from "./game/seasonal.js";
@@ -33,6 +38,9 @@ import { useT } from "./i18n/i18n.js";
 
 // Load mode-specific UI only when opened. The build-generated offline shell
 // caches these chunks too, so deferred local play still works after install.
+const RunReplay = lazy(() =>
+  import("./components/RunReplay.js").then((m) => ({ default: m.RunReplay })),
+);
 const SetupScreen = lazy(() =>
   import("./screens/SetupScreen.js").then((m) => ({ default: m.SetupScreen })),
 );
@@ -161,6 +169,15 @@ export function App() {
     const params = new URLSearchParams(window.location.search);
     return params.get("growth") === "1" ? "growth" : readPlayEntry(window.location.search);
   });
+  // Somebody sent this player a run to watch. It opens over whatever is here.
+  const [sharedRun, setSharedRun] = useState(() => {
+    const id = runFromLink(window.location.search);
+    return id === null ? null : { shared: id };
+  });
+  const closeSharedRun = () => {
+    clearRunLink();
+    setSharedRun(null);
+  };
   const [match, setMatch] = useState<MatchSetup | null>(null);
   // Roll statistics: whose, which games, and the screen they were opened from.
   const [rollData, setRollData] = useState<{
@@ -645,6 +662,18 @@ export function App() {
             onClose={() => setHolidayGifts((queue) => queue.slice(1))}
           />
         ))}
+      {sharedRun && (
+        <Suspense fallback={null}>
+          <RunReplay
+            run={sharedRun}
+            onClose={closeSharedRun}
+            onPlay={() => {
+              closeSharedRun();
+              setMode("weekly");
+            }}
+          />
+        </Suspense>
+      )}
       <Toast toast={challengeToast} />
       <ServerRecoveryBanner />
     </BetaActiveContext.Provider>

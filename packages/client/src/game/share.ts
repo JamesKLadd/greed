@@ -2,7 +2,7 @@ const PUBLIC_URL = "https://playgreed.vercel.app/";
 
 /** Never propagate account tokens, dev switches, or unrelated query parameters. */
 export function gameLink(
-  target: { challenge: "daily" } | { room: string },
+  target: { challenge: "daily" } | { room: string } | { run: string },
   current = window.location.href,
 ): string {
   const source = new URL(current);
@@ -12,10 +12,27 @@ export function gameLink(
       ? source.origin + source.pathname
       : PUBLIC_URL,
   );
+  if ("run" in target) {
+    url.searchParams.set("run", target.run);
+    return url.toString();
+  }
   if ("room" in target) url.searchParams.set("room", target.room);
   else url.searchParams.set("challenge", target.challenge);
   url.searchParams.set("source", "room" in target ? "room_invite" : "daily_share");
   return url.toString();
+}
+
+/** The id of a shared run, when the game was opened from one's link. */
+export function runFromLink(search: string): string | null {
+  const id = new URLSearchParams(search).get("run");
+  return id && /^[\w-]{12}$/.test(id) ? id : null;
+}
+
+/** Taken off the address once watched, so a reload does not open it again. */
+export function clearRunLink(): void {
+  const url = new URL(window.location.href);
+  url.searchParams.delete("run");
+  window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
 }
 
 export function roomFromLink(search: string): string | null {

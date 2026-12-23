@@ -11,7 +11,14 @@ import { growthReport, isGrowthAdmin, parseGrowthBatch, recordGrowth } from "./g
 import { sessionIsCurrent, verifySession } from "./auth.js";
 import { dailyKey, weekKey } from "@greed/core";
 import { addDevice, pushKey, removeDevice, sendDue } from "./reminders.js";
-import { challengeKind, latestRecap, runToWatch } from "./replays.js";
+import {
+  challengeKind,
+  latestRecap,
+  runToWatch,
+  lastWeeklyToWatch,
+  shareLastWeekly,
+  sharedRun,
+} from "./replays.js";
 import { clientKey, rateLimit } from "./rate-limit.js";
 import { dailyStatus, playDailyMove, resumeDailyRun, startDailyRun } from "./daily.js";
 import { playWeeklyMove, resumeWeeklyRun, startWeeklyRun, weeklyStatus } from "./weekly.js";
@@ -270,6 +277,8 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse): Prom
     "/api/push/due": { limit: 20, windowMs: 60 * 60_000 },
     "/api/push/device": { limit: 60, windowMs: 60 * 60_000 },
     "/api/replay": { limit: 600, windowMs: 60 * 60_000 },
+    "/api/shared-run": { limit: 600, windowMs: 60 * 60_000 },
+    "/api/weekly/share": { limit: 60, windowMs: 60 * 60_000 },
     // Exports read every throw in the window, so they are the costly reads.
     "/api/stats/me/export": { limit: 30, windowMs: 60 * 60_000 },
     "/api/stats/all/export": { limit: 30, windowMs: 60 * 60_000 },
@@ -398,6 +407,16 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse): Prom
           url.searchParams.get("username") ?? "",
         ),
       );
+    } else if (method === "GET" && path === "/api/weekly/last") {
+      res.setHeader("Cache-Control", "no-store");
+      const { id } = await requireUser(req);
+      json(res, 200, await lastWeeklyToWatch(id));
+    } else if (method === "POST" && path === "/api/weekly/share") {
+      const { id } = await requireUser(req);
+      json(res, 200, { id: await shareLastWeekly(id) });
+    } else if (method === "GET" && path === "/api/shared-run") {
+      // Open to anyone: the id in the link is the permission.
+      json(res, 200, await sharedRun(url.searchParams.get("id") ?? ""));
     } else if (method === "GET" && path === "/api/recap") {
       res.setHeader("Cache-Control", "no-store");
       const { id } = await requireUser(req);

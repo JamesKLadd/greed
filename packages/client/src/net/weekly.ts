@@ -61,6 +61,8 @@ export interface WeeklyChampion {
 export interface WeeklyStatus {
   week: string;
   best: RunResult | null;
+  /** The last attempt finished this week, which can be watched and shared. */
+  last: { score: number } | null;
   /** Every attempt this player has finished this week, best and beaten alike. */
   attempts: number;
   /** Attempts the ration grants, or null where a week is unlimited. */
@@ -116,6 +118,7 @@ function fill(raw: WeeklyStatus): WeeklyStatus {
     // And under a weekly ration the week's total IS the figure the cap counts,
     // so the same reasoning gives the right fallback here.
     attemptsUsed: raw.attemptsUsed ?? raw.attempts ?? 0,
+    last: raw.last ?? null,
     streak: raw.streak ?? 0,
     wins: raw.wins ?? 0,
     friendsLeaderboard:

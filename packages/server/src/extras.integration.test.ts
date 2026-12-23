@@ -28,7 +28,8 @@ vi.mock("web-push", () => ({
 const { getPool, migrate, prune, query } = await import("./db.js");
 const { playDailyMove } = await import("./daily.js");
 const { playWeeklyMove, weeklyStatus } = await import("./weekly.js");
-const { latestRecap, runToWatch } = await import("./replays.js");
+const { lastWeeklyToWatch, latestRecap, runToWatch, shareLastWeekly, sharedRun } =
+  await import("./replays.js");
 const { addDevice, noteWeeklyLeader, pushKey, removeDevice, sendDue } =
   await import("./reminders.js");
 const { statsSettled } = await import("./rollStats.js");
@@ -167,6 +168,47 @@ describe.skipIf(!process.env.CHALLENGE_TEST_DATABASE_URL)("extras (Postgres)", (
       ]);
       await query("DELETE FROM winner_replays");
       expect((await weeklyStatus(bob)).champions[0].watch).toBe(false);
+    });
+  });
+
+  describe("the last weekly attempt", () => {
+    const [low, high] = [11, 12].sort((a, b) => scoreOf(a) - scoreOf(b));
+
+    it("can be watched when it was not the best, and only by its player", async () => {
+      expect((await weeklyStatus(ann)).last).toBeNull();
+      await playWeekly(ann, high);
+      await playWeekly(ann, low);
+      expect((await weeklyStatus(ann)).last).toEqual({ score: scoreOf(low) });
+      expect((await lastWeeklyToWatch(ann)).score).toBe(scoreOf(low));
+      // What everyone else can open from the board is still the best one.
+      expect((await runToWatch(bob, "weekly", weekKey(), "Ann")).score).toBe(scoreOf(high));
+      await expect(lastWeeklyToWatch(bob)).rejects.toMatchObject({ code: "replay.unavailable" });
+    });
+
+    it("is shared by a link that keeps showing that run after the next one", async () => {
+      await expect(shareLastWeekly(ann)).rejects.toMatchObject({ code: "replay.unavailable" });
+      await playWeekly(ann, low);
+      const id = await shareLastWeekly(ann);
+      expect(await shareLastWeekly(ann)).toBe(id);
+      await playWeekly(ann, high);
+      const run = await sharedRun(id);
+      expect(run).toMatchObject({ username: "Ann", dice: "gold-pumpkin", score: scoreOf(low) });
+      expect(run.frames.at(-1)!.total).toBe(scoreOf(low));
+      expect(Object.keys(run).sort()).toEqual(["dice", "frames", "score", "username"]);
+      expect(await shareLastWeekly(ann)).not.toBe(id);
+      for (const wrong of ["", "nope", id.slice(1)])
+        await expect(sharedRun(wrong)).rejects.toMatchObject({ code: "replay.unavailable" });
+    });
+
+    it("lets a link lapse after 90 days", async () => {
+      await playWeekly(ann, low);
+      const id = await shareLastWeekly(ann);
+      await query("UPDATE shared_runs SET shared_at = now() - interval '89 days'");
+      await prune();
+      expect((await sharedRun(id)).score).toBe(scoreOf(low));
+      await query("UPDATE shared_runs SET shared_at = now() - interval '91 days'");
+      await prune();
+      await expect(sharedRun(id)).rejects.toMatchObject({ code: "replay.unavailable" });
     });
   });
 

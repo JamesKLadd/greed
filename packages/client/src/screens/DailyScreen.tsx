@@ -41,7 +41,8 @@ import { HolidayHallTag, hallRowClass } from "../components/HolidayHall.js";
 import { useAuth } from "../game/auth.js";
 import { ReminderOffer } from "../components/ReminderOffer.js";
 import { RunRecap } from "../components/RunRecap.js";
-import { RunReplay, type WatchedRun } from "../components/RunReplay.js";
+import { RunReplay } from "../components/RunReplay.js";
+import type { WatchedRun } from "../net/runs.js";
 import { loadSettings } from "../game/settings.js";
 import { useI18n } from "../i18n/i18n.js";
 import {

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { fetchReplay, type ChallengeKind, type RunReplay as Replay } from "../net/runs.js";
+import { fetchReplay, type RunReplay as Replay, type WatchedRun } from "../net/runs.js";
+import { ApiError } from "../net/auth.js";
 import { useBetaActive } from "../beta/BetaContext.js";
 import { useAppearance } from "../beta/AppearanceContext.js";
 import { appearanceVars } from "../beta/appearance.js";
@@ -21,55 +22,72 @@ import { Button, Icon, Modal } from "../ui/index.js";
 import { Die } from "./Die.js";
 import "../styles/run-replay.css";
 
-export interface WatchedRun {
-  kind: ChallengeKind;
-  /** The day, or the week's Monday. */
-  period: string;
-  username: string;
-}
-
 /** Somebody's finished run, played back: their dice, on the watcher's table. */
-export function RunReplay({ run, onClose }: { run: WatchedRun; onClose: () => void }) {
+export function RunReplay({
+  run,
+  onClose,
+  onPlay,
+}: {
+  run: WatchedRun;
+  onClose: () => void;
+  /** Offered to someone sent a link: their way into the challenge it came from. */
+  onPlay?: () => void;
+}) {
   const { t } = useI18n();
   const [replay, setReplay] = useState<Replay | null>(null);
   const [error, setError] = useState<unknown>(null);
-  const { kind, period, username } = run;
+  const [slow, setSlow] = useState(false);
+  const name = replay?.username ?? ("username" in run ? run.username : null);
 
   const load = useCallback(() => {
     let live = true;
     setError(null);
-    fetchReplay(kind, period, username).then(
+    setSlow(false);
+    // A shared link is often what wakes a sleeping server.
+    const id = window.setTimeout(() => setSlow(true), 4000);
+    fetchReplay(run).then(
       (r) => live && setReplay(r),
       (err: unknown) => live && setError(err),
     );
     return () => {
       live = false;
+      window.clearTimeout(id);
     };
-  }, [kind, period, username]);
+  }, [run]);
   useEffect(() => load(), [load]);
 
   return (
     <Modal
-      title={t("replay.title", { name: replay?.username ?? username })}
+      title={name ? t("replay.title", { name }) : t("replay.titleShared")}
       onClose={onClose}
       scroll
       className="replay-card"
       actions={
-        <Button variant="ghost" onClick={onClose}>
-          {t("common.close")}
-        </Button>
+        <>
+          <Button variant="ghost" onClick={onClose}>
+            {t("common.close")}
+          </Button>
+          {onPlay && (
+            <Button variant="roll" onClick={onPlay}>
+              {t("replay.playWeekly")}
+            </Button>
+          )}
+        </>
       }
     >
       {error !== null ? (
         <div className="replay__wait">
           <p role="alert">{apiErrorText(t, error, "replay.failed")}</p>
-          <Button onClick={() => load()}>{t("common.tryAgain")}</Button>
+          {/* Asking again cannot bring back a run the server has said is gone. */}
+          {!(error instanceof ApiError && error.code?.startsWith("replay.")) && (
+            <Button onClick={() => load()}>{t("common.tryAgain")}</Button>
+          )}
         </div>
       ) : replay ? (
         <ReplayPlayer replay={replay} />
       ) : (
         <p className="replay__wait" role="status">
-          {t("replay.loading")}
+          {t(slow ? "online.waking" : "replay.loading")}
         </p>
       )}
     </Modal>

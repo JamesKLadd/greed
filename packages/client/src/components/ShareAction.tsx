@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { Button } from "../ui/index.js";
 import { useT } from "../i18n/i18n.js";
 import { recordGrowthEvent, type GrowthEvent } from "../game/growth.js";
@@ -10,20 +10,27 @@ export function ShareAction({
   label,
   event,
   createFile,
+  children,
 }: {
   title: string;
   text: string;
-  url: string;
+  /** The link, or how to get one that is only made once somebody shares. */
+  url: string | (() => Promise<string>);
   label: string;
-  event: GrowthEvent;
+  event?: GrowthEvent;
   createFile?: () => Promise<File>;
+  /** Buttons to go before these in the same row. */
+  children?: ReactNode;
 }) {
   const t = useT();
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState("");
   const [manual, setManual] = useState(false);
   const locked = useRef(false);
-  const fullText = `${text}\n${url}`;
+  // Kept once made: a browser that refused to share because fetching the link
+  // took too long is happy with the second press.
+  const [link, setLink] = useState(typeof url === "string" ? url : null);
+  const address = typeof url === "string" ? url : link;
 
   const send = async (copy: boolean) => {
     if (locked.current) return;
@@ -31,7 +38,11 @@ export function ShareAction({
     setBusy(true);
     setFeedback("");
     setManual(false);
+    let made = address;
     try {
+      made ??= typeof url === "string" ? url : await url();
+      setLink(made);
+      const fullText = `${text}\n${made}`;
       if (!copy && typeof navigator.share === "function") {
         let file: File | null = null;
         if (
@@ -45,16 +56,17 @@ export function ShareAction({
           }
         }
         await navigator.share(
-          file ? { title, text: fullText, files: [file] } : { title, text, url },
+          file ? { title, text: fullText, files: [file] } : { title, text, url: made },
         );
         setFeedback(t("growth.shared"));
       } else {
         await navigator.clipboard.writeText(fullText);
         setFeedback(t("growth.copied"));
       }
-      recordGrowthEvent(event);
+      if (event) recordGrowthEvent(event);
     } catch (err) {
-      if (!(err instanceof Error && err.name === "AbortError")) setManual(true);
+      if (made === null) setFeedback(t("growth.linkFailed"));
+      else if (!(err instanceof Error && err.name === "AbortError")) setManual(true);
     } finally {
       locked.current = false;
       setBusy(false);
@@ -85,6 +97,7 @@ export function ShareAction({
   return (
     <div className="growth-share">
       <div className="growth-share__actions">
+        {children}
         <Button variant="roll" disabled={busy} onClick={() => void send(false)}>
           {label}
         </Button>
@@ -103,7 +116,11 @@ export function ShareAction({
       {manual && (
         <label className="growth-share__manual">
           {t("growth.copyManually")}
-          <textarea readOnly value={fullText} onFocus={(e) => e.currentTarget.select()} />
+          <textarea
+            readOnly
+            value={`${text}\n${address}`}
+            onFocus={(e) => e.currentTarget.select()}
+          />
         </label>
       )}
     </div>

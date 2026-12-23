@@ -341,6 +341,33 @@ export async function migrate(): Promise<void> {
     );
   `);
 
+  // The last attempt each player finished, best or not, for watching it back or
+  // sharing it: weekly_runs keeps only the best one's dice.
+  await query(`
+    CREATE TABLE IF NOT EXISTS weekly_last (
+      user_id     uuid PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      week        date NOT NULL,
+      seed        bigint NOT NULL,
+      moves       text NOT NULL,
+      score       integer NOT NULL,
+      finished_at timestamptz NOT NULL DEFAULT now()
+    );
+  `);
+  // Runs a player chose to share, by the id in the link. Kept as frames, like
+  // winner_replays below, and on its own because the next attempt replaces the
+  // row above. The seed is only how sharing a run twice finds its first link.
+  await query(`
+    CREATE TABLE IF NOT EXISTS shared_runs (
+      id        text PRIMARY KEY,
+      user_id   uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      seed      bigint NOT NULL,
+      score     integer NOT NULL,
+      frames    jsonb NOT NULL,
+      shared_at timestamptz NOT NULL DEFAULT now(),
+      UNIQUE (user_id, seed)
+    );
+  `);
+
   // One row per friendship, owned by whoever asked. A friendship is mutual only
   // once accepted, so nobody can add themselves to someone else's list.
   await query(`
@@ -689,6 +716,8 @@ export async function migrate(): Promise<void> {
 
 /** How long replay logs are kept; compact challenge results never expire. */
 export const RETENTION_DAYS = 30;
+/** How long a shared run's link works. Sharing the run again starts it over. */
+const SHARED_RUN_DAYS = 90;
 
 /**
  * Clear out what is no longer read.
@@ -787,6 +816,16 @@ export async function prune(): Promise<void> {
       "abandoned weekly attempts",
       `DELETE FROM weekly_open WHERE started_at < now() - $1::interval`,
       [cutoff],
+    ],
+    [
+      "last weekly attempts",
+      `DELETE FROM weekly_last WHERE finished_at < now() - $1::interval`,
+      [cutoff],
+    ],
+    [
+      "old shared runs",
+      `DELETE FROM shared_runs WHERE shared_at < now() - $1::interval`,
+      [`${SHARED_RUN_DAYS} days`],
     ],
   ];
   for (const [what, sql, params] of jobs) {

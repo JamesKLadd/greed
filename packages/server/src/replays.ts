@@ -9,6 +9,7 @@
  * not make an old win play out differently from the way it was won.
  */
 
+import { randomBytes } from "node:crypto";
 import {
   DAILY_TURNS,
   WEEKLY_TURNS,
@@ -109,6 +110,62 @@ export async function runToWatch(
   const frames = rows[0] && framesOf(kind, rows[0]);
   if (!frames) throw unavailable();
   return reply(rows[0].score, frames);
+}
+
+interface LastRun {
+  username: string;
+  dice: string | null;
+  seed: string;
+  moves: string;
+  score: number;
+}
+
+async function lastWeekly(userId: string): Promise<{ run: LastRun; frames: ReplayFrame[] }> {
+  const { rows } = await query<LastRun>(
+    `SELECT u.username, u.profile ->> 'dice' AS dice, l.seed, l.moves, l.score
+       FROM weekly_last l JOIN users u ON u.id = l.user_id WHERE l.user_id = $1`,
+    [userId],
+  );
+  const frames = rows[0] && framesOf("weekly", rows[0]);
+  if (!frames) throw unavailable();
+  return { run: rows[0], frames };
+}
+
+/** The player's own last weekly attempt, which the board shows only if it was their best. */
+export async function lastWeeklyToWatch(userId: string): Promise<RunReplay> {
+  const { run, frames } = await lastWeekly(userId);
+  return {
+    username: run.username,
+    dice: cleanCosmeticId(run.dice, "ivory"),
+    score: run.score,
+    frames,
+  };
+}
+
+/**
+ * Make that attempt watchable by anyone holding its link, and return the id the
+ * link carries. Sharing the same run again gives the same link.
+ */
+export async function shareLastWeekly(userId: string): Promise<string> {
+  const { run, frames } = await lastWeekly(userId);
+  const { rows } = await query<{ id: string }>(
+    `INSERT INTO shared_runs (id, user_id, seed, score, frames) VALUES ($1, $2, $3, $4, $5)
+     ON CONFLICT (user_id, seed) DO UPDATE SET shared_at = now()
+     RETURNING id`,
+    [randomBytes(9).toString("base64url"), userId, run.seed, run.score, JSON.stringify(frames)],
+  );
+  return rows[0].id;
+}
+
+/** A shared run, for whoever was sent it: no account needed. */
+export async function sharedRun(id: string): Promise<RunReplay> {
+  const { rows } = await query<RunReplay & { dice: string | null }>(
+    `SELECT u.username, u.profile ->> 'dice' AS dice, s.score, s.frames
+       FROM shared_runs s JOIN users u ON u.id = s.user_id WHERE s.id = $1`,
+    [id],
+  );
+  if (!rows[0]) throw unavailable();
+  return { ...rows[0], dice: cleanCosmeticId(rows[0].dice, "ivory") };
 }
 
 /**

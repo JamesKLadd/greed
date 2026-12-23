@@ -72,7 +72,10 @@ import { ChallengeAvatar } from "../components/ChallengeAvatar.js";
 import { HolidayHallTag, hallRowClass } from "../components/HolidayHall.js";
 import { useAuth } from "../game/auth.js";
 import { RunRecap } from "../components/RunRecap.js";
-import { RunReplay, type WatchedRun } from "../components/RunReplay.js";
+import { RunReplay } from "../components/RunReplay.js";
+import { ShareAction } from "../components/ShareAction.js";
+import { shareLastRun, type WatchedRun } from "../net/runs.js";
+import { gameLink } from "../game/share.js";
 import { loadSettings } from "../game/settings.js";
 import { useI18n } from "../i18n/i18n.js";
 import { apiErrorText } from "../i18n/apiError.js";
@@ -424,6 +427,9 @@ export function WeeklyScreen({ onBack, onSignIn, onFriends, onRollData }: Weekly
         : perDay
           ? t("weekly.attemptsLeft.day", { n: left ?? 0, total: limit })
           : t("weekly.attemptsLeft", { n: left ?? 0, total: limit });
+  const last = status?.last ?? null;
+  // The attempt just finished, or on a later visit the last one of the week.
+  const latestScore = latestAttemptScore ?? last?.score ?? null;
   const latestOutcome =
     latestAttemptScore !== null && best && !refreshFailed
       ? weeklyScoreOutcome(latestAttemptScore, latestWeeklyBestBefore, best.score)
@@ -524,13 +530,13 @@ export function WeeklyScreen({ onBack, onSignIn, onFriends, onRollData }: Weekly
                 />
               </ChallengeEntry>
 
-              {latestAttemptScore !== null && (
-                <div className="challenge-lobby__latest" role="status">
+              {latestScore !== null && (
+                <div className="challenge-lobby__latest">
                   <span>{t("challenge.latestAttempt")}</span>
                   <strong
                     className={latestPersonalBest ? "challenge-score-record__score" : undefined}
                   >
-                    {n(latestAttemptScore)} {t("challenge.points")}
+                    {n(latestScore)} {t("challenge.points")}
                   </strong>
                   {latestOutcome && (
                     <p className="daily__note daily__note--hint">
@@ -542,6 +548,21 @@ export function WeeklyScreen({ onBack, onSignIn, onFriends, onRollData }: Weekly
                     </p>
                   )}
                   {latestPersonalBest && !refreshFailed && <ChallengePersonalBest />}
+                  {/* Only the run the server holds, or the buttons would play
+                      back a different one from the score above them. */}
+                  {last?.score === latestScore && !refreshFailed && user && (
+                    <ShareAction
+                      key={status?.attempts}
+                      title="Greed"
+                      text={t("replay.shareText", { score: n(latestScore) })}
+                      url={async () => gameLink({ run: await shareLastRun() })}
+                      label={t("replay.share")}
+                    >
+                      <Button onClick={() => setWatching({ last: true, username: user.username })}>
+                        <Icon name="play" /> {t("replay.watch")}
+                      </Button>
+                    </ShareAction>
+                  )}
                 </div>
               )}
               {latestAttemptScore !== null && (

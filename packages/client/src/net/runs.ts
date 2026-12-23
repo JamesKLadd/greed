@@ -23,11 +23,24 @@ export async function fetchRecap(kind: ChallengeKind): Promise<RunRecap | null> 
   }
 }
 
-export function fetchReplay(
-  kind: ChallengeKind,
-  period: string,
-  username: string,
-): Promise<RunReplay> {
-  const params = new URLSearchParams({ kind, period, username });
-  return api(`/api/replay?${params}`, { auth: true });
+/** A run to play back: one on a board, your own last weekly attempt, or a shared link. */
+export type WatchedRun =
+  | {
+      kind: ChallengeKind;
+      /** The day, or the week's Monday. */
+      period: string;
+      username: string;
+    }
+  | { last: true; username: string }
+  | { shared: string };
+
+export function fetchReplay(run: WatchedRun): Promise<RunReplay> {
+  if ("shared" in run) return api(`/api/shared-run?${new URLSearchParams({ id: run.shared })}`);
+  if ("last" in run) return api("/api/weekly/last", { auth: true });
+  return api(`/api/replay?${new URLSearchParams({ ...run })}`, { auth: true });
+}
+
+/** Make your last weekly attempt watchable by link, and return its id. */
+export async function shareLastRun(): Promise<string> {
+  return (await api<{ id: string }>("/api/weekly/share", { auth: true, body: {} })).id;
 }

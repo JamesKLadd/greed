@@ -1,5 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { clearRoomInvitation, gameLink, readRoomInvitation, roomFromLink } from "./share.js";
+import {
+  clearRoomInvitation,
+  gameLink,
+  readRoomInvitation,
+  roomFromLink,
+  runFromLink,
+} from "./share.js";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -15,6 +21,16 @@ describe("public game links", () => {
         "https://playgreed.vercel.app/?room=ABCD&source=room_invite",
       );
     }
+  });
+  it("carries a shared run's id there and back, and nothing else as one", () => {
+    const link = gameLink(
+      { run: "aB3_-aB3_-aB" },
+      "https://playgreed.vercel.app/?challenge=weekly",
+    );
+    expect(link).toBe("https://playgreed.vercel.app/?run=aB3_-aB3_-aB");
+    expect(runFromLink(new URL(link).search)).toBe("aB3_-aB3_-aB");
+    for (const bad of ["", "?run=", "?run=short", "?run=<script>abcd", "?room=ABCD"])
+      expect(runFromLink(bad)).toBeNull();
   });
   it("only accepts real room codes, normalizing case and surrounding whitespace", () => {
     expect(roomFromLink("?room=%20abcd%20")).toBe("ABCD");
