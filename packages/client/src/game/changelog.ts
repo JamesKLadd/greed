@@ -27,6 +27,9 @@ export const RELEASES: Release[] = [
     version: "0.8.7",
     date: "2026-12-22",
     notes: [
+      "See how your run went after every Daily and Weekly: a verdict, your luckiest and unluckiest throws, and every turn at a glance",
+      "Watch any run on the board, and past winners' runs",
+      "Turn on reminders for streaks, holiday prizes and losing first place in the Weekly",
       "Fixed the pause before the dice moved that gave away a bust on the last turn of a daily or weekly challenge, and made every challenge roll a little quicker",
       "If the game server fails to wake up it now restarts itself, with a message while you wait",
       "Fixed online games getting stuck when somebody dropped out during the opening roll-off",
@@ -35,6 +38,7 @@ export const RELEASES: Release[] = [
       "Fixed leaderboards and statistics sometimes showing the wrong tab's numbers when switching quickly",
       "Profile cards now show a player's all-time best daily instead of only the last month",
       "Leaving or restarting a game in progress now asks first",
+      "Stronger protection against password guessing",
     ],
   },
   {
