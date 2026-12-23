@@ -42,6 +42,7 @@ import {
   holidayForTrophy,
 } from "./holidayDice.js";
 import { syncSteamAchievements } from "./steam.js";
+import { dropPush, refreshPush } from "../net/push.js";
 import { clearDeviceRollGames, flushRollUploads } from "./rollRecords.js";
 
 type Status = "loading" | "anon" | "authed";
@@ -270,7 +271,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // account's own copy is safe on the server, so signing back in restores it.
     resetProfile();
     clearDeviceRollGames();
+    dropPush();
   }, []);
+
+  // The server's copy of this device's reminders follows whoever is signed in,
+  // and the language they last chose.
+  const userId = user?.id;
+  useEffect(() => {
+    if (userId) void refreshPush();
+  }, [userId]);
 
   const value = useMemo<AuthContextValue>(
     () => ({ status, user, verificationRequired, signup, login, logout, adopt }),

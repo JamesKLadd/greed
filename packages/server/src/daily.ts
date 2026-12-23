@@ -28,6 +28,7 @@ import { randomInt } from "node:crypto";
 import { query, withChallengeTransaction } from "./db.js";
 import { afterCommit } from "./commit-hooks.js";
 import { dailyRollKey, fileQuietly, recordRollRun } from "./rollStats.js";
+import { watchableSql } from "./replays.js";
 import { publicGameState } from "./public-state.js";
 import {
   careerChallengeWins,
@@ -74,6 +75,8 @@ export interface DailyChampion {
   /** Equipped Locker portrait, when supplied by the account/server. */
   visualBeta?: BetaIdentity;
   score: number;
+  /** Whether their winning run can still be watched. */
+  watch?: boolean;
 }
 
 export interface DailyStatus {
@@ -281,6 +284,7 @@ function strip(c: DailyChampion & { userId: string }): DailyChampion {
     avatar: c.avatar,
     visualBeta: c.visualBeta,
     score: c.score,
+    watch: c.watch,
   };
 }
 
@@ -296,6 +300,7 @@ async function dailyChampions(
     day: string;
     score: number;
     user_id: string;
+    watch: boolean;
   }>(
     `WITH ranked AS (
        SELECT user_id, day, score,
@@ -305,7 +310,8 @@ async function dailyChampions(
      )
      SELECT u.username, u.profile ->> 'avatar' AS avatar,
             u.profile -> 'visualBeta' AS visual_beta,
-            to_char(k.day, 'YYYY-MM-DD') AS day, k.score, k.user_id
+            to_char(k.day, 'YYYY-MM-DD') AS day, k.score, k.user_id,
+            ${watchableSql("daily", "k.day", "k.user_id")} AS watch
        FROM ranked k JOIN users u ON u.id = k.user_id
       WHERE k.rank = 1
       ORDER BY k.day DESC
@@ -318,6 +324,7 @@ async function dailyChampions(
     avatar: r.avatar ?? "",
     visualBeta: cleanBetaIdentity(r.visual_beta),
     score: r.score,
+    watch: r.watch,
     userId: r.user_id,
   }));
 }

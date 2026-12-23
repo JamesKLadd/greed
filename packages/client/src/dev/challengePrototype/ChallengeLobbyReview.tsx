@@ -328,6 +328,7 @@ export default function ChallengeLobbyReview() {
           }
           players={128}
           onClose={() => setReading(null)}
+          onWatch={() => {}}
         />
       )}
     </BetaActiveContext.Provider>

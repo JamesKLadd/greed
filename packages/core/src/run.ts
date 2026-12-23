@@ -20,9 +20,9 @@
  */
 
 import { applyAction, createSoloGame, getLegalActions } from "./game.js";
-import { diceToRoll } from "./turn.js";
+import { diceToRoll, heldHand } from "./turn.js";
 import { DICE_COUNT } from "./types.js";
-import type { GameState } from "./types.js";
+import type { DieValue, GameState } from "./types.js";
 
 /**
  * A goal high enough that the endgame can never trigger, so a run always ends
@@ -136,6 +136,8 @@ export function runPosition(
    * the replay is the same with or without it.
    */
   observe?: (before: GameState, after: GameState) => void,
+  /** The same for a die being held or put back. */
+  onHold?: (index: number, before: GameState, after: GameState) => void,
 ): RunPosition {
   let state = createRunGame(seed);
   let turns = 0;
@@ -152,7 +154,9 @@ export function runPosition(
     // as the player is looking at it rather than the one after it.
     const held = holdIndex(move);
     if (held !== null) {
+      const prior = state;
       state = applyAction(state, { type: "TOGGLE_LOCK", index: held });
+      if (state.turn.locked[held] !== prior.turn.locked[held]) onHold?.(held, prior, state);
       continue;
     }
 
@@ -201,6 +205,65 @@ export function runPosition(
       complete: turns >= turnLimit,
     },
   };
+}
+
+/**
+ * One step of a run being watched back: the board as it stood after a move.
+ *
+ * Only what a viewer sees. Never the seed: a finished run's dice are no secret,
+ * but a seed is the one thing the server has promised never to send.
+ */
+export interface ReplayFrame {
+  move: RunMove;
+  /** The turn this belongs to, from 1. */
+  turn: number;
+  dice: DieValue[];
+  held: boolean[];
+  /** The dice this move threw; empty for a hold or a bank. */
+  thrown: number[];
+  /** Points riding on the turn; on a bust, what was lost. */
+  atRisk: number;
+  /** Banked so far. */
+  total: number;
+  outcome: "banked" | "busted" | null;
+  hot: boolean;
+  /** A whole-mat hand being held, for the banner over the dice. */
+  hand: "straight" | "five-of-a-kind" | null;
+}
+
+/** Every step of a run, for playing it back. */
+export function runReplay(
+  seed: number,
+  moves: RunMove[],
+  turnLimit: number,
+): { frames: ReplayFrame[]; result: RunResult } {
+  const frames: ReplayFrame[] = [];
+  let turn = 1;
+  const push = (move: RunMove, before: GameState, after: GameState) => {
+    const t = after.turn;
+    const hand = heldHand(t)?.kind;
+    frames.push({
+      move,
+      turn,
+      dice: [...t.dice],
+      held: [...t.locked],
+      thrown: move === "ROLL" ? diceToRoll(before.turn) : [],
+      atRisk: t.outcome === "busted" ? before.turn.turnScore : t.turnScore,
+      total: after.players[0].total,
+      outcome: t.outcome,
+      hot: t.hotDice,
+      hand: hand === "straight" || hand === "five-of-a-kind" ? hand : null,
+    });
+    if (t.outcome) turn += 1;
+  };
+  const { result } = runPosition(
+    seed,
+    moves,
+    turnLimit,
+    (before, after) => push(after.turn.outcome === "banked" ? "BANK" : "ROLL", before, after),
+    (index, before, after) => push(`H${index}` as RunMove, before, after),
+  );
+  return { frames, result };
 }
 
 /** The score a move list earns — the run's final, authoritative result. */

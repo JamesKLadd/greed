@@ -54,6 +54,8 @@ export interface WeeklyChampion {
   visualBeta?: BetaIdentity;
   /** Null for a recovered winner whose original score was already deleted. */
   score: number | null;
+  /** Their run can be played back. */
+  watch: boolean;
 }
 
 export interface WeeklyStatus {
@@ -131,12 +133,14 @@ function fill(raw: WeeklyStatus): WeeklyStatus {
       ? {
           ...raw.champion,
           score: raw.champion.score ?? null,
+          watch: raw.champion.watch ?? false,
           visualBeta: cleanBetaIdentity(raw.champion.visualBeta),
         }
       : null,
     champions: (raw.champions ?? []).map((c) => ({
       ...c,
       score: c.score ?? null,
+      watch: c.watch ?? false,
       visualBeta: cleanBetaIdentity(c.visualBeta),
     })),
     leaderboard: (raw.leaderboard ?? []).map((e) => ({

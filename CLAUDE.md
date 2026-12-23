@@ -233,6 +233,32 @@ build on every push. Node 20.
   run, and done before the reply it froze the run-ending throw — a turn-10
   bust — before the dice rolled, giving the result away.
 
+- Run recap (`bots/src/recap.ts`, `RunRecap.tsx`): how a finished daily or
+  weekly attempt went. Dice (luck score) and choices (`decisionCost`) are judged
+  APART; the verdict must never blame a choice for how it turned out. Fetched by
+  its own request (`/api/recap`), never sent with the move that ends a run: see
+  the database-trips rule above. The client drops a recap whose score is not the
+  run on screen.
+- Watching a run (`server/src/replays.ts`, `RunReplay.tsx`): the server replays
+  the seed and moves and sends the board after each move, never the seed. Today's
+  dailies stay locked until the viewer has finished their own. A run that no
+  longer replays to its stored score (a rule changed since) is refused, not shown
+  wrong. Winners' runs are kept for good as FRAMES in `winner_replays`, so a rule
+  change cannot rewrite them; if copying them fails, skip pruning that kind.
+  Turn buttons keep each turn's result hidden until it has been watched.
+- Reminders (`server/src/reminders.ts`, `net/push.ts`, `public/sw.js`): opt-in
+  web push. Daily streak (3+), weekly streak (2+, Sunday), the holiday Daily,
+  and losing first place in the weekly; the timed ones only to players who have
+  not played, each kind at most once a day (`push_sent`). The server sleeps, so
+  Vercel's schedule calls `api/remind.ts`, which wakes it; `sendDue` alone
+  decides what is due, which is why `/api/push/due` needs no password. Vercel's
+  free plan runs a job once a day, at some point in its hour, in UTC: hence one
+  job per possible hour, summer and winter (`remind.test.ts`). The signing keys
+  live in `server_secrets`; replacing them silently strands every device.
+- Rate limits read the caller's address from `cf-connecting-ip` first: the first
+  entry of `X-Forwarded-For` is whatever the caller wrote. Wrong passwords are
+  also counted per ACCOUNT (`loginAllowed`), which no forged address gets round.
+
 ## Deploying — both halves ship on a push to `main`
 
 - **Client → Vercel.** Auto-deploys on every push to `main`. Public URL

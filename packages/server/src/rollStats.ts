@@ -126,6 +126,10 @@ export async function migrateRollStats(): Promise<void> {
   await query(
     `ALTER TABLE roll_games ADD COLUMN IF NOT EXISTS decisions text NOT NULL DEFAULT '[]';`,
   );
+  // The engine's own count, for a run's recap. The throws nearly give it, but
+  // not whether dice held by hand came from one throw, which decides if a
+  // matching three pays and so whether the mat was cleared.
+  await query(`ALTER TABLE roll_games ADD COLUMN IF NOT EXISTS hot_dice integer;`);
   await query(
     `UPDATE roll_games SET tally = tally || '{"finished": 1}'::jsonb
       WHERE finished AND NOT tally ? 'finished'`,
@@ -221,12 +225,17 @@ export async function isStatsAdmin(userId: string): Promise<boolean> {
 }
 
 /** File one finished game. A second write under the same key is ignored. */
-export async function recordRollGame(userId: string, key: string, game: RollGame): Promise<void> {
+export async function recordRollGame(
+  userId: string,
+  key: string,
+  game: RollGame,
+  hotDice: number | null = null,
+): Promise<void> {
   await query(
     `INSERT INTO roll_games
        (key, user_id, mode, played_at, score, won, goal, players, turns, banks, busts,
-        banked_points, lost_points, best_turn, tally, throws, finished, decisions)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
+        banked_points, lost_points, best_turn, tally, throws, finished, decisions, hot_dice)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
      ON CONFLICT (key) DO NOTHING`,
     [
       key,
@@ -247,6 +256,7 @@ export async function recordRollGame(userId: string, key: string, game: RollGame
       encodeThrows(game.throws),
       game.finished,
       encodeDecisions(game.decisions),
+      hotDice,
     ],
   );
 }
@@ -297,7 +307,7 @@ export async function recordRollRun(
   // The audit first and the game row last: the game row's arrival is what tells
   // a reader the run has been filed, so everything else must already be there.
   await recordDiceAudit(key, mode, tableFaces(position.state), playedAt);
-  await recordRollGame(userId, key, game);
+  await recordRollGame(userId, key, game, position.result.hotDice);
 }
 
 /** Statistics writes still in flight; see `statsSettled`. */

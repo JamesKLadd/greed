@@ -637,16 +637,36 @@ function rankedOutcomes(held: string): RankedOutcomes {
  * is as well calibrated as before.
  */
 export function luckScore(record: Pick<ThrowRecord, "held" | "faces" | "gain">): number {
+  const { below, tied } = placeOf(record);
+  return (below + tied / 2 - 0.5) * 100;
+}
+
+/**
+ * How often those dice do this well or better, and this badly or worse — the
+ * plain-words odds of a throw ("a 3% throw"), read off the same ranking as its
+ * luck. Hot dice only when every held die pays, as the engine has it.
+ */
+export function throwChances(record: Pick<ThrowRecord, "held" | "faces" | "gain">): {
+  orBetter: number;
+  orWorse: number;
+  hot: boolean;
+} {
+  const { below, tied, hot } = placeOf(record);
+  return { orBetter: 1 - below, orWorse: below + tied, hot };
+}
+
+function placeOf(record: Pick<ThrowRecord, "held" | "faces" | "gain">) {
   const { ranks, heldPays } = rankedOutcomes(record.held);
   const e = throwEvents(record);
-  const actual = outcomeRank(e.bust, record.gain, e.hot && heldPays);
+  const hot = e.hot && heldPays;
+  const actual = outcomeRank(e.bust, record.gain, hot);
   let below = 0;
   let tied = 0;
   for (const r of ranks) {
     if (r.rank < actual) below += r.p;
     else if (r.rank === actual) tied += r.p;
   }
-  return (below + tied / 2 - 0.5) * 100;
+  return { below, tied, hot };
 }
 
 /** The variance of a luck score thrown from this position. */

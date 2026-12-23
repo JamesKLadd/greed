@@ -34,10 +34,16 @@ export type IconName =
   | "check"
   | "plus"
   | "minus"
+  | "play"
+  | "pause"
+  | "bell"
   | "trophy";
 
 /** Stroke paths on a 24x24 grid. */
 const PATHS: Record<IconName, string> = {
+  play: "M8 5l11 7-11 7V5z",
+  pause: "M8 5v14M16 5v14",
+  bell: "M6 16V11a6 6 0 0 1 12 0v5l2 2H4l2-2zM10 21h4",
   back: "M15 5l-7 7 7 7",
   close: "M6 6l12 12M18 6L6 18",
   bulb: "M9 18h6M10 21h4M12 3a6 6 0 0 0-3 11v2h6v-2a6 6 0 0 0-3-11z",

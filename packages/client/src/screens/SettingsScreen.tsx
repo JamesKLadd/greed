@@ -1,9 +1,12 @@
 import { useId, useState } from "react";
 import { loadSettings, updateSettings, type Settings } from "../game/settings.js";
 import { play } from "../game/sfx.js";
-import { LOCALES, useI18n } from "../i18n/i18n.js";
+import { LOCALES, useI18n, type MsgKey } from "../i18n/i18n.js";
 import { Button, Screen } from "../ui/index.js";
 import { usageEnabled, setUsageEnabled } from "../game/growth.js";
+import { usePush, type PushState } from "../net/push.js";
+import { apiErrorText } from "../i18n/apiError.js";
+import { useAuth } from "../game/auth.js";
 import { isSeasonalPreference, SEASONAL_PREFERENCES } from "../game/seasonal.js";
 
 // Keep this component outside the screen: changing a setting must not remount
@@ -12,11 +15,13 @@ function SettingToggle({
   label,
   hint,
   value,
+  disabled = false,
   onChange,
 }: {
   label: string;
   hint: string;
   value: boolean;
+  disabled?: boolean;
   onChange: (v: boolean) => void;
 }) {
   const hintId = useId();
@@ -35,11 +40,39 @@ function SettingToggle({
         aria-checked={value}
         aria-label={label}
         aria-describedby={hintId}
+        disabled={disabled}
         onClick={() => onChange(!value)}
       >
         <span className="switch__knob" />
       </button>
     </div>
+  );
+}
+
+/** Why the switch cannot be turned on from here, where it cannot. */
+const PUSH_HINT: Partial<Record<PushState, MsgKey>> = {
+  blocked: "push.blocked",
+  install: "push.install",
+  unsupported: "push.unsupported",
+};
+
+function ReminderSetting() {
+  const { t } = useI18n();
+  const { status } = useAuth();
+  const { state, busy, error, turn } = usePush();
+  const usable = status === "authed" && (state === "on" || state === "off");
+  const hint = status !== "authed" ? "push.signIn" : ((state && PUSH_HINT[state]) ?? "push.hint");
+  return (
+    <>
+      <SettingToggle
+        label={t("push.label")}
+        hint={t(hint)}
+        value={usable && state === "on"}
+        disabled={!usable || busy}
+        onChange={turn}
+      />
+      {error !== null && <p role="alert">{apiErrorText(t, error, "push.failed")}</p>}
+    </>
   );
 }
 
@@ -205,6 +238,11 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
           value={settings.hideRoomCode}
           onChange={(v) => patch({ hideRoomCode: v })}
         />
+      </section>
+
+      <section className="support-section" aria-labelledby={`${ids}-reminders`}>
+        <h2 id={`${ids}-reminders`}>{t("push.section")}</h2>
+        <ReminderSetting />
       </section>
 
       <section className="support-section" aria-labelledby={`${ids}-privacy`}>

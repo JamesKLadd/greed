@@ -146,3 +146,39 @@ function trim(cache) {
   trimQueue = next.catch(() => {});
   return next;
 }
+
+/*
+ * Reminders. The server decides what to send and in which language (see
+ * server/src/reminders.ts); this only shows it, and opens the game when tapped.
+ */
+self.addEventListener("push", (event) => {
+  let note = {};
+  try {
+    note = event.data ? event.data.json() : {};
+  } catch {
+    // Browsers insist that something is shown for every message.
+  }
+  event.waitUntil(
+    self.registration.showNotification(note.title || "Greed", {
+      body: note.body || "",
+      // A newer reminder of the same kind replaces the last, never stacks on it.
+      tag: note.tag || "greed",
+      icon: "/icon-192.png",
+      data: { url: note.url || "/" },
+    }),
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  event.waitUntil(
+    (async () => {
+      const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+      // An open game is brought forward as it is. Sending it to the challenge
+      // could throw away a game somebody is in the middle of.
+      if (windows[0]) return windows[0].focus();
+      const url = new URL(event.notification.data?.url || "/", self.location.origin);
+      return self.clients.openWindow(url.origin === self.location.origin ? url.href : "/");
+    })(),
+  );
+});

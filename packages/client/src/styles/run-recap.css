@@ -1,0 +1,150 @@
+/* ---------- How a run went (RunRecap) ---------- */
+.recap {
+  margin: 18px 0;
+  padding: 16px;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  background: var(--surface-2);
+  text-align: center;
+}
+.recap__title {
+  margin: 0 0 6px;
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
+  font-weight: 700;
+}
+.recap__verdict {
+  margin: 0 0 14px;
+  color: var(--text);
+  font-size: 1.125rem;
+  font-weight: 800;
+  line-height: 1.4;
+  text-wrap: balance;
+}
+.recap__strip {
+  display: grid;
+  grid-template-columns: repeat(10, minmax(0, 1fr));
+  max-width: 26rem;
+  margin: 0 auto;
+}
+.recap__turn {
+  display: grid;
+  grid-row: 1 / -1;
+  grid-template-rows: subgrid;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.recap__turn--on {
+  background: rgba(255, 255, 255, 0.07);
+}
+.recap__up,
+.recap__down {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-height: 0;
+}
+.recap__up {
+  justify-content: flex-end;
+  border-bottom: 1px solid var(--text-mute);
+}
+.recap__turn i {
+  display: block;
+  flex: none;
+  min-height: 2px;
+  width: min(16px, 62%);
+  background: #4a90e2;
+  border-radius: 4px 4px 0 0;
+}
+.recap__down i {
+  background: var(--bad);
+  border-radius: 0 0 4px 4px;
+}
+.recap__down b {
+  color: var(--text);
+  font-size: 0.75rem;
+  line-height: 1.25rem;
+}
+.recap__no {
+  padding: 4px 0;
+  color: var(--text-dim);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+.recap__caption {
+  min-height: 1.5em;
+  margin: 4px 0 14px;
+  color: var(--text);
+  font-size: var(--fs-sm);
+}
+.recap__throws {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+  gap: 10px;
+}
+.recap__throw {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 6px;
+  padding: 12px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  line-height: 1.4;
+}
+.recap__label,
+.recap__odds {
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
+}
+.recap__dice {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 30px;
+}
+/* What was already on the mat: there for the reading, not part of the throw. */
+.recap__held {
+  opacity: 0.45;
+}
+@media (forced-colors: active) {
+  .recap__turn i {
+    background: CanvasText;
+  }
+}
+
+/* ---------- The offer of streak reminders ---------- */
+.reminder-offer {
+  margin: 16px 0;
+  padding: 16px;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  text-align: center;
+}
+.reminder-offer h3 {
+  margin: 0 0 6px;
+  font-size: 1rem;
+}
+.reminder-offer p {
+  margin: 0 0 12px;
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+  text-wrap: balance;
+}
+.reminder-offer__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+.reminder-offer__done {
+  margin: 14px 0;
+  text-align: center;
+}

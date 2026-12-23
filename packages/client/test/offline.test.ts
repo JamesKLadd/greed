@@ -98,10 +98,14 @@ function worker(html = "shell-A", files = FILES, builds: CachedBuilds = new Map(
   };
   const claim = vi.fn(async () => {});
   const skipWaiting = vi.fn();
+  const showNotification = vi.fn(async (_title: string, _options: object) => {});
+  const windows: { focus: () => Promise<void> }[] = [];
+  const openWindow = vi.fn(async (_url: string) => {});
   runInNewContext(rendered.source, {
     self: {
       location: { origin: ORIGIN },
-      clients: { claim },
+      clients: { claim, openWindow, matchAll: async () => windows },
+      registration: { showNotification },
       skipWaiting,
       addEventListener: (type: string, callback: (event: Extendable) => void) =>
         listeners.set(type, callback),
@@ -116,6 +120,12 @@ function worker(html = "shell-A", files = FILES, builds: CachedBuilds = new Map(
   async function lifecycle(type: "install" | "activate") {
     const pending: Promise<unknown>[] = [];
     listeners.get(type)!({ waitUntil: (promise) => pending.push(promise) });
+    await Promise.all(pending);
+  }
+  /** Send the worker any other event, and wait for what it asked to finish. */
+  async function send(type: string, event: object) {
+    const pending: Promise<unknown>[] = [];
+    listeners.get(type)!({ ...event, waitUntil: (promise) => pending.push(promise) });
     await Promise.all(pending);
   }
   async function request(path: string, options: Partial<Omit<FakeRequest, "url">> = {}) {
@@ -150,6 +160,10 @@ function worker(html = "shell-A", files = FILES, builds: CachedBuilds = new Map(
     network,
     claim,
     skipWaiting,
+    send,
+    showNotification,
+    windows,
+    openWindow,
   };
 }
 
@@ -342,5 +356,35 @@ describe("production service worker", () => {
     expect(await (await app.request("/assets/bots-unopened.js"))!.text()).toBe(
       "asset:/assets/bots-unopened.js",
     );
+  });
+});
+
+describe("reminders", () => {
+  const note = { title: "Hi", body: "There", tag: "lead", url: "/?challenge=weekly" };
+
+  it("shows what the server sent, and something even when it cannot be read", async () => {
+    const w = worker();
+    await w.send("push", { data: { json: () => note } });
+    expect(w.showNotification).toHaveBeenLastCalledWith(
+      "Hi",
+      expect.objectContaining({ body: "There", tag: "lead", data: { url: note.url } }),
+    );
+    await w.send("push", { data: null });
+    expect(w.showNotification).toHaveBeenLastCalledWith("Greed", expect.anything());
+  });
+
+  it("opens the challenge, but never moves a game that is already open", async () => {
+    const w = worker();
+    const tap = (url: string) =>
+      w.send("notificationclick", { notification: { close: () => {}, data: { url } } });
+    await tap(note.url);
+    expect(w.openWindow).toHaveBeenLastCalledWith(`${ORIGIN}${note.url}`);
+    await tap("https://elsewhere.invalid/");
+    expect(w.openWindow).toHaveBeenLastCalledWith("/");
+    const focus = vi.fn(async () => {});
+    w.windows.push({ focus });
+    await tap(note.url);
+    expect(focus).toHaveBeenCalledOnce();
+    expect(w.openWindow).toHaveBeenCalledTimes(2);
   });
 });

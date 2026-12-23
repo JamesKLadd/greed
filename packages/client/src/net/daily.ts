@@ -49,6 +49,8 @@ export interface DailyChampion {
   /** Equipped Locker portrait, when supplied by the account/server. */
   visualBeta?: BetaIdentity;
   score: number;
+  /** Their run can be played back. */
+  watch: boolean;
 }
 
 export interface DailyStatus {
@@ -100,10 +102,15 @@ function fill(raw: DailyStatus): DailyStatus {
         wins: e.wins ?? 0,
       })) ?? null,
     champion: raw.champion
-      ? { ...raw.champion, visualBeta: cleanBetaIdentity(raw.champion.visualBeta) }
+      ? {
+          ...raw.champion,
+          watch: raw.champion.watch ?? false,
+          visualBeta: cleanBetaIdentity(raw.champion.visualBeta),
+        }
       : null,
     champions: (raw.champions ?? []).map((c) => ({
       ...c,
+      watch: c.watch ?? false,
       visualBeta: cleanBetaIdentity(c.visualBeta),
     })),
     leaderboard: (raw.leaderboard ?? []).map((e) => ({

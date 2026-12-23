@@ -41,6 +41,8 @@ import { randomInt } from "node:crypto";
 import { query, withChallengeTransaction } from "./db.js";
 import { afterCommit } from "./commit-hooks.js";
 import { fileQuietly, recordRollRun, weeklyRollKey } from "./rollStats.js";
+import { noteWeeklyLeader } from "./reminders.js";
+import { watchableSql } from "./replays.js";
 import { publicGameState } from "./public-state.js";
 import {
   careerChallengeWins,
@@ -93,6 +95,8 @@ export interface WeeklyChampion {
   visualBeta?: BetaIdentity;
   /** Null when an older winner was recovered after their scored run expired. */
   score: number | null;
+  /** Whether their winning run can still be watched. */
+  watch?: boolean;
 }
 
 export interface WeeklyStatus {
@@ -426,6 +430,9 @@ async function settle(userId: string, run: OpenRun): Promise<WeeklyResult> {
   // record of only those would flatter everyone's dice. After the commit, so a
   // statistics write can never fail the attempt itself.
   afterCommit(() =>
+    fileQuietly("a change at the top of the weekly", () => noteWeeklyLeader(run.week)),
+  );
+  afterCommit(() =>
     fileQuietly("a weekly attempt", () =>
       recordRollRun(
         userId,
@@ -634,6 +641,7 @@ function strip(c: WeeklyChampion & { userId: string }): WeeklyChampion {
     avatar: c.avatar,
     visualBeta: c.visualBeta,
     score: c.score,
+    watch: c.watch,
   };
 }
 
@@ -649,10 +657,12 @@ async function weeklyChampions(
     week: string;
     score: number | null;
     user_id: string;
+    watch: boolean;
   }>(
     `SELECT u.username, u.profile ->> 'avatar' AS avatar,
             u.profile -> 'visualBeta' AS visual_beta,
-            to_char(k.week, 'YYYY-MM-DD') AS week, k.score, k.user_id
+            to_char(k.week, 'YYYY-MM-DD') AS week, k.score, k.user_id,
+            ${watchableSql("weekly", "k.week", "k.user_id")} AS watch
        FROM weekly_champions k JOIN users u ON u.id = k.user_id
       WHERE k.week < $1::date AND k.week >= $1::date - ($2::int * 7)
       ORDER BY k.week DESC
@@ -665,6 +675,7 @@ async function weeklyChampions(
     avatar: r.avatar ?? "",
     visualBeta: cleanBetaIdentity(r.visual_beta),
     score: r.score,
+    watch: r.watch,
     userId: r.user_id,
   }));
 }

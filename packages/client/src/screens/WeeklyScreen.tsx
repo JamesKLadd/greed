@@ -30,6 +30,7 @@ import {
   ChallengeResult,
   ChallengeStandings,
   ChallengeSummaryStats,
+  WatchWinner,
 } from "../components/ChallengeLobby.js";
 import type { RunView } from "../game/useChallengeRun.js";
 import {
@@ -70,6 +71,8 @@ import { Button, Icon } from "../ui/index.js";
 import { ChallengeAvatar } from "../components/ChallengeAvatar.js";
 import { HolidayHallTag, hallRowClass } from "../components/HolidayHall.js";
 import { useAuth } from "../game/auth.js";
+import { RunRecap } from "../components/RunRecap.js";
+import { RunReplay, type WatchedRun } from "../components/RunReplay.js";
 import { loadSettings } from "../game/settings.js";
 import { useI18n } from "../i18n/i18n.js";
 import { apiErrorText } from "../i18n/apiError.js";
@@ -138,6 +141,7 @@ export function WeeklyScreen({ onBack, onSignIn, onFriends, onRollData }: Weekly
   const [latestPersonalBest, setLatestPersonalBest] = useState(false);
   const requestSession = useRef(0);
   /** The board row being read in close-up, if any. */
+  const [watching, setWatching] = useState<WatchedRun | null>(null);
   const [reading, setReading] = useState<(WeeklyEntry & { friendsRank?: boolean }) | null>(null);
 
   /**
@@ -540,6 +544,9 @@ export function WeeklyScreen({ onBack, onSignIn, onFriends, onRollData }: Weekly
                   {latestPersonalBest && !refreshFailed && <ChallengePersonalBest />}
                 </div>
               )}
+              {latestAttemptScore !== null && (
+                <RunRecap kind="weekly" score={latestAttemptScore} stats />
+              )}
 
               {best && !refreshFailed && (
                 <ChallengeResult
@@ -628,6 +635,14 @@ export function WeeklyScreen({ onBack, onSignIn, onFriends, onRollData }: Weekly
                     <HolidayHallTag kind="weekly" period={c.week} />
                   </span>
                   <span className="daily-hall__score">{c.score === null ? "—" : n(c.score)}</span>
+                  {c.watch && (
+                    <WatchWinner
+                      name={c.username}
+                      onWatch={() =>
+                        setWatching({ kind: "weekly", period: c.week, username: c.username })
+                      }
+                    />
+                  )}
                 </li>
               ))}
             </ol>
@@ -636,13 +651,18 @@ export function WeeklyScreen({ onBack, onSignIn, onFriends, onRollData }: Weekly
       </div>
 
       {onRollData && authStatus === "authed" && !runView && <RollDataButton onOpen={onRollData} />}
-      {reading && (
+      {watching && <RunReplay run={watching} onClose={() => setWatching(null)} />}
+      {reading && !watching && (
         <ChallengeEntryDetails
           mode="weekly"
           entry={reading}
           friendsRank={reading.friendsRank}
           players={status?.players ?? 0}
           onClose={() => setReading(null)}
+          onWatch={() =>
+            status &&
+            setWatching({ kind: "weekly", period: status.week, username: reading.username })
+          }
         />
       )}
       {stake.trophy && <HolidayGift gift={stake.trophy} stake="weekly" onClose={stake.dismiss} />}

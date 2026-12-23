@@ -1,0 +1,80 @@
+/* ---------- Watching a run back (RunReplay) ---------- */
+.replay__wait {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  padding: 24px 0;
+  color: var(--text-dim);
+}
+.replay__controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin: 14px 0;
+}
+.replay__turns {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+}
+.replay__turn {
+  display: grid;
+  justify-items: center;
+  gap: 1px;
+  min-height: 44px;
+  padding: 5px 2px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  font-weight: 800;
+  line-height: 1.2;
+  cursor: pointer;
+}
+.replay__turn small {
+  color: var(--text-dim);
+  font-size: 0.75rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.replay__turn:hover {
+  border-color: var(--text-mute);
+}
+.replay__turn[aria-current] {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+@media (min-width: 560px) {
+  .replay__turns {
+    grid-template-columns: repeat(10, minmax(0, 1fr));
+  }
+}
+
+/* The way in from a Past winners row. */
+.daily-hall__watch {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+}
+.daily-hall__watch:hover {
+  border-color: var(--text-mute);
+  background: rgba(255, 255, 255, 0.08);
+}
+
+/* An icon beside a label sits on its middle, not on its baseline. */
+.challenge-lobby .btn > svg,
+.reminder-offer h3 > svg {
+  vertical-align: -0.15em;
+}

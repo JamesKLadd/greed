@@ -10,6 +10,8 @@ import { accountsEnabled, query } from "./db.js";
 import { growthReport, isGrowthAdmin, parseGrowthBatch, recordGrowth } from "./growth.js";
 import { sessionIsCurrent, verifySession } from "./auth.js";
 import { dailyKey, weekKey } from "@greed/core";
+import { addDevice, pushKey, removeDevice, sendDue } from "./reminders.js";
+import { challengeKind, latestRecap, runToWatch } from "./replays.js";
 import { clientKey, rateLimit } from "./rate-limit.js";
 import { dailyStatus, playDailyMove, resumeDailyRun, startDailyRun } from "./daily.js";
 import { playWeeklyMove, resumeWeeklyRun, startWeeklyRun, weeklyStatus } from "./weekly.js";
@@ -265,6 +267,9 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse): Prom
     "/api/growth/report": { limit: 30, windowMs: 60_000 },
     // One upload per finished solo game; generous for a marathon evening.
     "/api/stats/local": { limit: 300, windowMs: 60 * 60_000 },
+    "/api/push/due": { limit: 20, windowMs: 60 * 60_000 },
+    "/api/push/device": { limit: 60, windowMs: 60 * 60_000 },
+    "/api/replay": { limit: 600, windowMs: 60 * 60_000 },
     // Exports read every throw in the window, so they are the costly reads.
     "/api/stats/me/export": { limit: 30, windowMs: 60 * 60_000 },
     "/api/stats/all/export": { limit: 30, windowMs: 60 * 60_000 },
@@ -280,7 +285,10 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse): Prom
     );
     if (!hit.allowed) {
       res.setHeader("Retry-After", String(hit.retryAfter));
-      json(res, 429, { error: "Too many attempts. Please wait a moment and try again." });
+      json(res, 429, {
+        error: "Too many attempts. Please wait a moment and try again.",
+        code: "rate.limited",
+      });
       return true;
     }
   }
@@ -377,6 +385,40 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse): Prom
     } else if (method === "GET" && path === "/api/weekly/resume") {
       const { id } = await requireUser(req);
       json(res, 200, { run: await resumeWeeklyRun(id) });
+    } else if (method === "GET" && path === "/api/replay") {
+      const { id } = await requireUser(req);
+      const kind = challengeKind(url.searchParams.get("kind"));
+      json(
+        res,
+        200,
+        await runToWatch(
+          id,
+          kind,
+          url.searchParams.get("period") ?? "",
+          url.searchParams.get("username") ?? "",
+        ),
+      );
+    } else if (method === "GET" && path === "/api/recap") {
+      res.setHeader("Cache-Control", "no-store");
+      const { id } = await requireUser(req);
+      json(res, 200, {
+        recap: await latestRecap(id, challengeKind(url.searchParams.get("kind"))),
+      });
+    } else if (method === "GET" && path === "/api/push/key") {
+      json(res, 200, { key: await pushKey() });
+    } else if (method === "POST" && path === "/api/push/device") {
+      const { id } = await requireUser(req);
+      await addDevice(id, (await readBody(req)) as Record<string, unknown>);
+      json(res, 200, { on: true });
+    } else if (method === "POST" && path === "/api/push/remove") {
+      const { id } = await requireUser(req);
+      await removeDevice(id, ((await readBody(req)) as Record<string, unknown>).endpoint);
+      json(res, 200, { on: false });
+    } else if (method === "POST" && path === "/api/push/due") {
+      // Called on a schedule by the site (api/remind.ts). Open, and safe to be:
+      // see sendDue for why asking at the wrong time, or twice, does nothing.
+      await sendDue();
+      json(res, 200, { ok: true });
     } else if (method === "GET" && path === "/api/leaderboard") {
       // Signed-out callers can browse the boards; they just have no own-rank.
       const viewer = await optionalUser(req);

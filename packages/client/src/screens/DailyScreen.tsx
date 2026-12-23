@@ -39,6 +39,9 @@ import { Button, Icon } from "../ui/index.js";
 import { ChallengeAvatar } from "../components/ChallengeAvatar.js";
 import { HolidayHallTag, hallRowClass } from "../components/HolidayHall.js";
 import { useAuth } from "../game/auth.js";
+import { ReminderOffer } from "../components/ReminderOffer.js";
+import { RunRecap } from "../components/RunRecap.js";
+import { RunReplay, type WatchedRun } from "../components/RunReplay.js";
 import { loadSettings } from "../game/settings.js";
 import { useI18n } from "../i18n/i18n.js";
 import {
@@ -46,6 +49,7 @@ import {
   ChallengeEntry,
   ChallengeEntryDetails,
   ChallengeStandings,
+  WatchWinner,
 } from "../components/ChallengeLobby.js";
 import { apiErrorText } from "../i18n/apiError.js";
 import { formatDay } from "../i18n/dates.js";
@@ -110,6 +114,7 @@ export function DailyScreen({
   const [personalBestDay, setPersonalBestDay] = useState<string | null>(null);
   const requestSession = useRef(0);
   /** The board row being read in close-up, if any. */
+  const [watching, setWatching] = useState<WatchedRun | null>(null);
   const [reading, setReading] = useState<(DailyEntry & { friendsRank?: boolean }) | null>(null);
 
   /**
@@ -371,6 +376,8 @@ export function DailyScreen({
                           }
                         />
                       </div>
+                      <RunRecap kind="daily" score={status.run.score} />
+                      <ReminderOffer streak={status.streak} />
                       <p className="daily__note challenge-lobby__complete">{t("daily.played")}</p>
                       <Button variant="bank" onClick={onWeekly}>
                         {t("growth.nextWeekly")}
@@ -465,6 +472,14 @@ export function DailyScreen({
                       <HolidayHallTag kind="daily" period={c.day} />
                     </span>
                     <span className="daily-hall__score">{n(c.score)}</span>
+                    {c.watch && (
+                      <WatchWinner
+                        name={c.username}
+                        onWatch={() =>
+                          setWatching({ kind: "daily", period: c.day, username: c.username })
+                        }
+                      />
+                    )}
                   </li>
                 ))}
               </ol>
@@ -473,13 +488,17 @@ export function DailyScreen({
         )}
       </div>
       {onRollData && authStatus === "authed" && !inRun && <RollDataButton onOpen={onRollData} />}
-      {reading && (
+      {watching && <RunReplay run={watching} onClose={() => setWatching(null)} />}
+      {reading && !watching && (
         <ChallengeEntryDetails
           mode="daily"
           entry={reading}
           friendsRank={reading.friendsRank}
           players={status?.players ?? 0}
           onClose={() => setReading(null)}
+          onWatch={() =>
+            status && setWatching({ kind: "daily", period: status.day, username: reading.username })
+          }
         />
       )}
       {stake.trophy && <HolidayGift gift={stake.trophy} stake="daily" onClose={stake.dismiss} />}

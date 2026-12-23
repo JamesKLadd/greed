@@ -4,6 +4,15 @@
   "outputDirectory": "packages/client/dist",
   "installCommand": "npm install",
   "framework": null,
+  "functions": { "api/remind.ts": { "maxDuration": 120 } },
+  "crons": [
+    { "path": "/api/remind", "schedule": "0 0 * * *" },
+    { "path": "/api/remind", "schedule": "0 1 * * *" },
+    { "path": "/api/remind", "schedule": "0 2 * * *" },
+    { "path": "/api/remind", "schedule": "0 14 * * *" },
+    { "path": "/api/remind", "schedule": "0 15 * * *" },
+    { "path": "/api/remind", "schedule": "0 16 * * *" }
+  ],
   "headers": [
     {
       "source": "/sw.js",

@@ -4,7 +4,7 @@ import type { DailyEntry } from "../net/daily.js";
 import type { WeeklyEntry } from "../net/weekly.js";
 import { ChallengeAvatar } from "./ChallengeAvatar.js";
 import { useI18n } from "../i18n/i18n.js";
-import { Button, Modal } from "../ui/index.js";
+import { Button, Icon, Modal } from "../ui/index.js";
 import { formatChallengeCountdown } from "../game/challengeCountdown.js";
 
 export function ChallengeEntry({
@@ -205,12 +205,14 @@ export function ChallengeEntryDetails({
   entry,
   players,
   onClose,
+  onWatch,
   friendsRank = false,
 }: {
   mode: "daily" | "weekly";
   entry: DailyEntry | WeeklyEntry;
   players: number;
   onClose: () => void;
+  onWatch: () => void;
   friendsRank?: boolean;
 }) {
   const { t, n } = useI18n();
@@ -220,9 +222,14 @@ export function ChallengeEntryDetails({
       onClose={onClose}
       scroll
       actions={
-        <Button variant="ghost" onClick={onClose}>
-          {t("common.close")}
-        </Button>
+        <>
+          <Button variant="ghost" onClick={onClose}>
+            {t("common.close")}
+          </Button>
+          <Button variant="roll" onClick={onWatch}>
+            <Icon name="play" /> {t("replay.watch")}
+          </Button>
+        </>
       }
     >
       <div className="daily-detail challenge-lobby__detail">
@@ -259,5 +266,22 @@ export function ChallengeEntryDetails({
         </p>
       </div>
     </Modal>
+  );
+}
+
+/** Play a past winner's run back, on the rows whose run was kept. */
+export function WatchWinner({ name, onWatch }: { name: string; onWatch: () => void }) {
+  const { t } = useI18n();
+  const label = t("replay.watchName", { name });
+  return (
+    <button
+      type="button"
+      className="daily-hall__watch"
+      aria-label={label}
+      title={label}
+      onClick={onWatch}
+    >
+      <Icon name="play" />
+    </button>
   );
 }

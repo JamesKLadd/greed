@@ -15,10 +15,12 @@
     "pg": "^8.23.0",
     "resend": "^6.18.1",
     "tsx": "^4.19.2",
+    "web-push": "^3.6.7",
     "ws": "^8.18.0"
   },
   "devDependencies": {
     "@types/pg": "^8.21.0",
+    "@types/web-push": "^3.6.4",
     "@types/ws": "^8.5.13"
   }
 }

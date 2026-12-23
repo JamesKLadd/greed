@@ -23,6 +23,8 @@ import { preserveDailyCompletions } from "./daily-streaks.js";
 import { preserveWeeklyCompletions } from "./weekly-streaks.js";
 import { preserveWeeklyChampions, WEEKLY_HISTORY_WEEKS } from "./weekly-history.js";
 import { preserveChallengeScores } from "./challenge-scores.js";
+import { migrateReminders } from "./reminders.js";
+import { preserveWinnerReplays } from "./replays.js";
 import {
   backfillDailyRolls,
   migrateRollStats,
@@ -470,6 +472,19 @@ export async function migrate(): Promise<void> {
   await query(
     `CREATE INDEX IF NOT EXISTS challenge_wins_user_idx ON challenge_wins (user_id, kind);`,
   );
+  // The winning run itself, for watching back. Kept for good, as the frames it
+  // played out in rather than its moves, so no later rule can change it.
+  await query(`
+    CREATE TABLE IF NOT EXISTS winner_replays (
+      kind    text NOT NULL CHECK (kind IN ('daily', 'weekly')),
+      period  date NOT NULL,
+      user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      score   integer NOT NULL,
+      frames  jsonb NOT NULL,
+      PRIMARY KEY (kind, period, user_id)
+    );
+  `);
+  await migrateReminders();
   // Keep a year of winner summaries after the scored replay logs expire.
   // The permanent challenge_wins ledger remains the authority on who won.
   await query(`
@@ -712,6 +727,7 @@ export async function prune(): Promise<void> {
   // sweep never touches — before the run can go.
   let weeklyChampionsSaved = false;
   const scoresSaved = { daily: false, weekly: false };
+  const replaysSaved = { daily: false, weekly: false };
   for (const kind of ["daily", "weekly"] as const) {
     try {
       await preserveChallengeScores(kind);
@@ -721,6 +737,9 @@ export async function prune(): Promise<void> {
     }
     try {
       await refreshCareerChallengeWins(kind);
+      // After the wins are banked, which is what says whose run to keep.
+      await preserveWinnerReplays(kind);
+      replaysSaved[kind] = true;
       if (kind === "weekly") {
         await preserveWeeklyChampions();
         weeklyChampionsSaved = true;
@@ -757,6 +776,11 @@ export async function prune(): Promise<void> {
     // Roll statistics keep their own, longer window (ROLL_DATA_DAYS).
     ["old roll statistics", pruneRollGamesSql, []],
     ["old dice audit counts", pruneDiceAuditSql, []],
+    [
+      "reminders already sent",
+      `DELETE FROM push_sent WHERE day < (now() - $1::interval)::date`,
+      [cutoff],
+    ],
     // An attempt left open for a month belongs to a week that closed long ago
     // and can never be scored; it only holds its player's one open slot.
     [
@@ -766,10 +790,17 @@ export async function prune(): Promise<void> {
     ],
   ];
   for (const [what, sql, params] of jobs) {
-    if (what === "old daily runs" && (!dailyCompletionsSaved || !scoresSaved.daily)) continue;
+    if (
+      what === "old daily runs" &&
+      (!dailyCompletionsSaved || !scoresSaved.daily || !replaysSaved.daily)
+    )
+      continue;
     if (
       what === "old weekly runs" &&
-      (!weeklyChampionsSaved || !scoresSaved.weekly || !weeklyCompletionsSaved)
+      (!weeklyChampionsSaved ||
+        !scoresSaved.weekly ||
+        !weeklyCompletionsSaved ||
+        !replaysSaved.weekly)
     )
       continue;
     if (what === "old weekly winner summaries" && !scoresSaved.weekly) continue;
