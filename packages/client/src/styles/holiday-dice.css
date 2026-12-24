@@ -266,23 +266,25 @@
     0 0 0.12em 0.02em rgba(255, 196, 70, 0.75);
 }
 
-/* Gift box: the face is the box under the lid; the middle column falls on the
-   gold ribbon, so every pip wears a light ring. */
+/* Gift box: the face is the box under the lid, and nothing but pips goes on it.
+   They are flat discs with a dark edge: shaded, or ringed in a second pale
+   colour, a lone pip read as a 0. */
 .die--shape-gift-box .die__pips {
   left: 17%;
   right: 17%;
-  top: 44%;
-  bottom: 9%;
-  --token-pip: 0.12em;
+  top: 41.5%;
+  bottom: 7.5%;
+  --token-pip: 0.128em;
 }
 .die--shape-gift-box .die__pip--on {
-  box-shadow: 0 0 0 0.02em rgba(255, 250, 235, 0.9);
+  background: var(--die-pip);
+  box-shadow: 0 0 0 0.015em rgba(74, 8, 18, 0.8);
 }
 .die--shape-gift-box.die--locked .die__pip--on {
-  background: radial-gradient(circle at 40% 35%, #fff 0 30%, #fff1b0 58%, #ffc94a);
+  background: #fff3b8;
   box-shadow:
-    0 0 0 0.02em #7a1420,
-    0 0 0.07em rgba(255, 226, 140, 0.95);
+    0 0 0 0.015em rgba(74, 8, 18, 0.8),
+    0 0 0.09em 0.02em rgba(255, 214, 110, 0.9);
 }
 
 /* Held. The cube strikes its face gold; this traces the shape in gold instead

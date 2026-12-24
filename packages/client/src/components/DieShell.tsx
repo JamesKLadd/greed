@@ -583,8 +583,9 @@ const acorn: Shell = (uid) => ({
 
 // --------------------------------------------------------------- gift box
 // Advent's last door: a wrapped box with a gold ribbon and bow. The paper is
-// the skin's colour; the ribbon runs down the middle column of pips, which
-// wear a light ring there so they still read on gold.
+// the skin's colour. The ribbon stays on the lid: run down the box as well, it
+// went through the middle column of pips, and players could not tell a 4 (bare
+// ribbon) from a 5 (a pale pip on pale gold).
 
 const GIFT_LID = "M6 25 H94 V39 H6 Z";
 const GIFT_BOX = "M11 39 H89 V94 H11 Z";
@@ -615,7 +616,8 @@ const giftBox: Shell = (uid) => ({
       <path d={GIFT_BOX} fill="#000" opacity="0.12" />
       <path d={GIFT_LID} fill={`url(#${uid}-paper)`} />
       <path d="M6 39 H94" stroke="#000" strokeOpacity="0.3" strokeWidth="1.5" />
-      <rect x="44.5" y="25" width="11" height="69" fill={`url(#${uid}-ribbon)`} />
+      <rect x="6" y="34" width="88" height="5" fill={`url(#${uid}-ribbon)`} />
+      <rect x="44.5" y="25" width="11" height="14" fill={`url(#${uid}-ribbon)`} />
       <path d={GIFT_BOW} fill={`url(#${uid}-ribbon)`} stroke="#7a5206" strokeWidth="0.8" />
       <circle cx="50" cy="24" r="4.5" fill="#f6c94f" stroke="#7a5206" strokeWidth="0.8" />
     </>

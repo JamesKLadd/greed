@@ -2,14 +2,14 @@ import type { DieValue } from "@greed/core";
 import { Die } from "../../components/Die.js";
 import { DICE_SKINS, TABLE_THEMES, diceSkinVars } from "../../game/cosmetics.js";
 
-const VALUES: DieValue[] = [2, 3, 5, 6];
+const VALUES: DieValue[] = [1, 2, 3, 4, 5, 6];
 
 /**
  * Dev-only (?dice-review): every shaped skin, resting and scoring, on the table
  * felt — a scoring die's pips must read on its own colours, and the gold
  * skins are where a lit pip on a light body goes missing. Each die carries
  * data attributes so a script can screenshot one face against another: the
- * 2 and the 3 differ only by the centre pip, which isolates it.
+ * 2 and the 3, like the 4 and the 5, differ only by the centre pip, which isolates it.
  */
 export default function DiceReview() {
   const shaped = DICE_SKINS.filter((s) => s.shape && s.shape !== "cube");
