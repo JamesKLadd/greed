@@ -587,10 +587,12 @@ const acorn: Shell = (uid) => ({
 // went through the middle column of pips, and players could not tell a 4 (bare
 // ribbon) from a 5 (a pale pip on pale gold).
 
-const GIFT_LID = "M6 25 H94 V39 H6 Z";
-const GIFT_BOX = "M11 39 H89 V94 H11 Z";
+// Drawn out to the edges of the square: with a margin all round it looked a size
+// smaller than every other die on the same tray.
+const GIFT_LID = "M1 17 H99 V30 H1 Z";
+const GIFT_BOX = "M5 30 H95 V99 H5 Z";
 const GIFT_BOW =
-  "M50 25 C42 9 25 9 29 19 C32 26 43 26 50 25 Z M50 25 C58 9 75 9 71 19 C68 26 57 26 50 25 Z";
+  "M50 17 C41 -2 22 -2 26 10 C30 18 42 18 50 17 Z M50 17 C59 -2 78 -2 74 10 C70 18 58 18 50 17 Z";
 
 const giftBox: Shell = (uid) => ({
   silhouette: (
@@ -615,11 +617,11 @@ const giftBox: Shell = (uid) => ({
       <path d={GIFT_BOX} fill={`url(#${uid}-paper)`} />
       <path d={GIFT_BOX} fill="#000" opacity="0.12" />
       <path d={GIFT_LID} fill={`url(#${uid}-paper)`} />
-      <path d="M6 39 H94" stroke="#000" strokeOpacity="0.3" strokeWidth="1.5" />
-      <rect x="6" y="34" width="88" height="5" fill={`url(#${uid}-ribbon)`} />
-      <rect x="44.5" y="25" width="11" height="14" fill={`url(#${uid}-ribbon)`} />
+      <path d="M1 30 H99" stroke="#000" strokeOpacity="0.3" strokeWidth="1.5" />
+      <rect x="1" y="25" width="98" height="5" fill={`url(#${uid}-ribbon)`} />
+      <rect x="44" y="17" width="12" height="13" fill={`url(#${uid}-ribbon)`} />
       <path d={GIFT_BOW} fill={`url(#${uid}-ribbon)`} stroke="#7a5206" strokeWidth="0.8" />
-      <circle cx="50" cy="24" r="4.5" fill="#f6c94f" stroke="#7a5206" strokeWidth="0.8" />
+      <circle cx="50" cy="16" r="5" fill="#f6c94f" stroke="#7a5206" strokeWidth="0.8" />
     </>
   ),
 });

@@ -40,7 +40,7 @@ export const RELEASES: Release[] = [
       "Fixed leaderboards and statistics sometimes showing the wrong tab's numbers when switching quickly",
       "Profile cards now show a player's all-time best daily instead of only the last month",
       "Leaving or restarting a game in progress now asks first",
-      "Wrapped Gift dice are easier to read: the ribbon no longer runs behind the dots, so a 4 and a 5 can't be mixed up",
+      "Wrapped Gift dice are bigger and easier to read: the ribbon no longer runs behind the dots, so a 4 and a 5 can't be mixed up",
       "Stronger protection against password guessing",
     ],
   },
