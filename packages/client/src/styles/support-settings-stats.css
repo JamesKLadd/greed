@@ -215,3 +215,10 @@
     width: 100%;
   }
 }
+
+.settings-test {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  padding: 14px 0;
+}

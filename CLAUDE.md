@@ -251,13 +251,17 @@ build on every push. Node 20.
   under a random id (`/?run=<id>`, open to anyone, 90 days); nothing is public
   until the player presses Share.
 - Reminders (`server/src/reminders.ts`, `net/push.ts`, `public/sw.js`): opt-in
-  web push. Daily streak (3+), weekly streak (2+, Sunday), the holiday Daily,
-  and losing first place in the weekly; the timed ones only to players who have
-  not played, each kind at most once a day (`push_sent`). The server sleeps, so
+  web push. One evening message until the Daily AND all of the day's Weekly
+  attempts are done, titled with the most urgent thing (a 3+ day streak, a 2+
+  week streak on Sunday), and none after 7 days without playing; the holiday
+  Daily in the morning; losing first place in the weekly when it happens. Each
+  kind at most once a day (`push_sent`). The server sleeps, so
   Vercel's schedule calls `api/remind.ts`, which wakes it; `sendDue` alone
   decides what is due, which is why `/api/push/due` needs no password. Vercel's
   free plan runs a job once a day, at some point in its hour, in UTC: hence one
-  job per possible hour, summer and winter (`remind.test.ts`). The signing keys
+  job per possible hour, summer and winter (`remind.test.ts`). Render can refuse
+  the waking call with a 429 and not start the server, so it is retried. Each
+  round logs what was due and delivered; Settings can send a test. The signing keys
   live in `server_secrets`; replacing them silently strands every device.
 - Rate limits read the caller's address from `cf-connecting-ip` first: the first
   entry of `X-Forwarded-For` is whatever the caller wrote. Wrong passwords are

@@ -1,10 +1,11 @@
 /**
- * Push notifications: a streak about to end, a holiday's prize up for grabs, or
- * somebody taking your place at the top of the weekly.
+ * Push notifications: what is left to play today, a holiday's prize up for
+ * grabs, or somebody taking your place at the top of the weekly.
  *
- * Only to devices whose owner turned them on, and never to nag: the evening and
- * holiday ones go only to people who have not played yet, and each kind is sent
- * at most once a day to a player however many times it is asked for.
+ * Only to devices whose owner turned them on, and never twice: the evening one
+ * is a single message naming whatever is unfinished (the Daily, Weekly attempts
+ * or both), silent once everything is done, and each kind goes to a player at
+ * most once a day however many times it is asked for.
  *
  * This server is usually asleep in the evening, so it cannot keep the time. The
  * site's host does (api/remind.ts, on a schedule), and calls `sendDue`, which
@@ -14,19 +15,31 @@
  */
 
 import webpush from "web-push";
-import { dailyKey, holidayOfChallenge, weekKey, zonedParts, type Holiday } from "@greed/core";
+import {
+  dailyKey,
+  holidayOfChallenge,
+  weekKey,
+  weeklyAllowance,
+  zonedParts,
+  type Holiday,
+} from "@greed/core";
 import { AccountError } from "./accounts.js";
 import { currentDailyStreak } from "./daily-streaks.js";
 import { query } from "./db.js";
 import { WEEKLY_ORDER } from "./ranking.js";
 import { currentWeeklyStreak } from "./weekly-streaks.js";
 
-/** The shortest streaks worth interrupting somebody's evening for. */
+/** The shortest streaks worth naming as the thing at stake. */
 const DAILY_STREAK = 3;
 const WEEKLY_STREAK = 2;
 /** Central hours each round may go out in. The schedule is loose by an hour. */
 const EVENING = [19, 21] as const;
 const MORNING = [9, 11] as const;
+/**
+ * Days without playing before the evening reminder gives up on a player.
+ * Somebody who has drifted away would otherwise be told every night, for good.
+ */
+const LAPSED_DAYS = 7;
 const MAX_DEVICES = 10;
 
 export async function migrateReminders(): Promise<void> {
@@ -144,11 +157,16 @@ export async function removeDevice(userId: string, endpoint: unknown): Promise<v
 // ----------------------------------------------------------------- messages
 
 type Locale = "en" | "es" | "fr";
-type Note =
-  | { kind: "daily-streak"; days: number }
-  | { kind: "weekly-streak"; weeks: number }
-  | { kind: "lead"; name: string }
-  | { kind: "holiday"; holiday: Holiday };
+/** What a player still has to play tonight, and any streak that rides on it. */
+interface Evening {
+  kind: "evening";
+  daily: boolean;
+  attempts: number;
+  /** Streaks that end tonight unless they play; 0 for none. */
+  days: number;
+  weeks: number;
+}
+type Note = Evening | { kind: "lead"; name: string } | { kind: "holiday"; holiday: Holiday };
 
 const HOLIDAYS: Record<Locale, Record<Holiday, string>> = {
   en: {
@@ -180,121 +198,188 @@ const HOLIDAYS: Record<Locale, Record<Holiday, string>> = {
   },
 };
 
+/** One language's words. Titles name the most urgent thing; bodies, all that is left. */
+interface Words {
+  streakDays: (n: number) => string;
+  streakWeeks: (n: number) => string;
+  dailyWaiting: string;
+  attemptsLeft: (n: number) => string;
+  playDaily: string;
+  playWeekly: string;
+  playBoth: (n: number) => string;
+  playAttempts: string;
+  lead: (who: string) => [string, string];
+  holiday: (name: string) => [string, string];
+  test: [string, string];
+}
+
+const WORDS: Record<Locale, Words> = {
+  en: {
+    streakDays: (n) => `Your ${n}-day streak ends tonight`,
+    streakWeeks: (n) => `Your ${n}-week streak ends tonight`,
+    dailyWaiting: "Today's Daily is still waiting",
+    attemptsLeft: (n) =>
+      n === 1 ? "1 Weekly attempt left today" : `${n} Weekly attempts left today`,
+    playDaily: "Play today's Daily before midnight Central.",
+    playWeekly: "Finish one Weekly run before midnight Central to keep it.",
+    playBoth: (n) =>
+      `You have today's Daily and ${n === 1 ? "1 Weekly attempt" : `${n} Weekly attempts`} to play before midnight Central.`,
+    playAttempts: "Use them before midnight Central.",
+    lead: (who) => [
+      `${who} just took first place`,
+      "You've been knocked off the top of the Weekly. Take it back.",
+    ],
+    holiday: (h) => [
+      `The ${h} Daily is on`,
+      "Win it and the gold dice are yours. One run, today only.",
+    ],
+    test: ["Reminders are working", "This is what one looks like."],
+  },
+  es: {
+    streakDays: (n) => `Tu racha de ${n} días termina esta noche`,
+    streakWeeks: (n) => `Tu racha de ${n} semanas termina esta noche`,
+    dailyWaiting: "Aún te espera el Diario de hoy",
+    attemptsLeft: (n) =>
+      n === 1 ? "Te queda 1 intento del Semanal hoy" : `Te quedan ${n} intentos del Semanal hoy`,
+    playDaily: "Juega el Diario de hoy antes de la medianoche (hora central).",
+    playWeekly:
+      "Termina una partida del Semanal antes de la medianoche (hora central) para mantenerla.",
+    playBoth: (n) =>
+      `Te quedan el Diario de hoy y ${n === 1 ? "1 intento" : `${n} intentos`} del Semanal antes de la medianoche (hora central).`,
+    playAttempts: "Aprovéchalo antes de la medianoche (hora central).",
+    lead: (who) => [
+      `${who} acaba de ponerse en cabeza`,
+      "Has perdido el primer puesto del Semanal. Recupéralo.",
+    ],
+    holiday: (h) => [
+      `Ya está el Diario especial: ${h}`,
+      "Gánalo y los dados de oro serán tuyos. Una sola partida, solo hoy.",
+    ],
+    test: ["Los recordatorios funcionan", "Así se ve uno."],
+  },
+  fr: {
+    streakDays: (n) => `Votre série de ${n} jours s'arrête ce soir`,
+    streakWeeks: (n) => `Votre série de ${n} semaines s'arrête ce soir`,
+    dailyWaiting: "Le Quotidien du jour vous attend",
+    attemptsLeft: (n) =>
+      n === 1
+        ? "Encore 1 essai de l'Hebdo aujourd'hui"
+        : `Encore ${n} essais de l'Hebdo aujourd'hui`,
+    playDaily: "Jouez le Quotidien avant minuit (heure centrale).",
+    playWeekly: "Terminez une partie de l'Hebdo avant minuit (heure centrale) pour la garder.",
+    playBoth: (n) =>
+      `Il vous reste le Quotidien et ${n === 1 ? "1 essai" : `${n} essais`} de l'Hebdo avant minuit (heure centrale).`,
+    playAttempts: "À jouer avant minuit (heure centrale).",
+    lead: (who) => [
+      `${who} vient de prendre la tête`,
+      "Vous avez perdu la première place de l'Hebdo. Reprenez-la.",
+    ],
+    holiday: (h) => [
+      `Quotidien spécial : ${h}`,
+      "Gagnez-le et les dés en or sont à vous. Une seule partie, aujourd'hui.",
+    ],
+    test: ["Les rappels fonctionnent", "Voici à quoi ils ressemblent."],
+  },
+};
+
 export function wording(locale: Locale, note: Note): { title: string; body: string } {
-  const say = {
-    en: {
-      daily: (n: number) => [
-        `Your ${n}-day streak ends tonight`,
-        "Play today's Daily before midnight Central to keep it.",
-      ],
-      weekly: (n: number) => [
-        `Your ${n}-week streak ends tonight`,
-        "Finish one Weekly run before midnight Central to keep it.",
-      ],
-      lead: (who: string) => [
-        `${who} just took first place`,
-        "You've been knocked off the top of the Weekly. Take it back.",
-      ],
-      holiday: (h: string) => [
-        `The ${h} Daily is on`,
-        "Win it and the gold dice are yours. One run, today only.",
-      ],
-    },
-    es: {
-      daily: (n: number) => [
-        `Tu racha de ${n} días termina esta noche`,
-        "Juega el Diario de hoy antes de la medianoche (hora central) para mantenerla.",
-      ],
-      weekly: (n: number) => [
-        `Tu racha de ${n} semanas termina esta noche`,
-        "Termina una partida del Semanal antes de la medianoche (hora central) para mantenerla.",
-      ],
-      lead: (who: string) => [
-        `${who} acaba de ponerse en cabeza`,
-        "Has perdido el primer puesto del Semanal. Recupéralo.",
-      ],
-      holiday: (h: string) => [
-        `Ya está el Diario especial: ${h}`,
-        "Gánalo y los dados de oro serán tuyos. Una sola partida, solo hoy.",
-      ],
-    },
-    fr: {
-      daily: (n: number) => [
-        `Votre série de ${n} jours s'arrête ce soir`,
-        "Jouez le Quotidien avant minuit (heure centrale) pour la garder.",
-      ],
-      weekly: (n: number) => [
-        `Votre série de ${n} semaines s'arrête ce soir`,
-        "Terminez une partie de l'Hebdo avant minuit (heure centrale) pour la garder.",
-      ],
-      lead: (who: string) => [
-        `${who} vient de prendre la tête`,
-        "Vous avez perdu la première place de l'Hebdo. Reprenez-la.",
-      ],
-      holiday: (h: string) => [
-        `Quotidien spécial : ${h}`,
-        "Gagnez-le et les dés en or sont à vous. Une seule partie, aujourd'hui.",
-      ],
-    },
-  }[locale];
+  const w = WORDS[locale];
+  if (note.kind === "evening") {
+    const { daily, attempts, days, weeks } = note;
+    return {
+      title: days
+        ? w.streakDays(days)
+        : weeks
+          ? w.streakWeeks(weeks)
+          : daily
+            ? w.dailyWaiting
+            : w.attemptsLeft(attempts),
+      body:
+        daily && attempts
+          ? w.playBoth(attempts)
+          : daily
+            ? w.playDaily
+            : weeks
+              ? w.playWeekly
+              : w.playAttempts,
+    };
+  }
   const [title, body] =
-    note.kind === "daily-streak"
-      ? say.daily(note.days)
-      : note.kind === "weekly-streak"
-        ? say.weekly(note.weeks)
-        : note.kind === "lead"
-          ? say.lead(note.name)
-          : say.holiday(HOLIDAYS[locale][note.holiday]);
+    note.kind === "lead" ? w.lead(note.name) : w.holiday(HOLIDAYS[locale][note.holiday]);
   return { title, body };
 }
 
 const opens = (note: Note) =>
-  note.kind === "weekly-streak" || note.kind === "lead" ? "weekly" : "daily";
+  note.kind === "lead" || (note.kind === "evening" && !note.daily) ? "weekly" : "daily";
 
-/** Send to every device a player has, once per kind per day. */
-async function notify(userId: string, day: string, note: Note, ttl: number): Promise<void> {
-  const { rows: devices } = await query<{
-    endpoint: string;
-    p256dh: string;
-    auth: string;
-    locale: Locale;
-  }>(`SELECT endpoint, p256dh, auth, locale FROM push_devices WHERE user_id = $1`, [userId]);
-  if (devices.length === 0) return;
-  // Claimed before sending: a repeat is worse than a miss.
-  const { rowCount } = await query(
-    `INSERT INTO push_sent (user_id, kind, day) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`,
-    [userId, note.kind, day],
-  );
-  if (!rowCount) return;
+interface Device {
+  endpoint: string;
+  p256dh: string;
+  auth: string;
+  locale: Locale;
+}
+
+/** Hand one message to a device's push service; false when it would not take it. */
+async function deliver(
+  d: Device,
+  kind: string,
+  message: { title: string; body: string; url: string },
+  ttl: number,
+): Promise<boolean> {
   const vapidDetails = {
     ...(await vapidKeys()),
     subject: process.env.APP_URL?.startsWith("https://")
       ? process.env.APP_URL
       : "https://playgreed.vercel.app",
   };
-  await Promise.all(
-    devices.map(async (d) => {
-      const payload = {
-        ...wording(d.locale, note),
-        tag: note.kind,
-        url: `/?challenge=${opens(note)}`,
-      };
-      try {
-        await webpush.sendNotification(
-          { endpoint: d.endpoint, keys: { p256dh: d.p256dh, auth: d.auth } },
-          JSON.stringify(payload),
-          { vapidDetails, TTL: ttl, timeout: 10_000 },
-        );
-      } catch (err) {
-        const status = (err as { statusCode?: number }).statusCode;
-        // Gone for good: the browser was uninstalled, or reminders turned off.
-        if (status === 404 || status === 410)
-          await query(`DELETE FROM push_devices WHERE endpoint = $1`, [d.endpoint]);
-        else
-          console.error(`[reminders] ${note.kind} not delivered:`, status ?? (err as Error).name);
-      }
-    }),
+  try {
+    await webpush.sendNotification(
+      { endpoint: d.endpoint, keys: { p256dh: d.p256dh, auth: d.auth } },
+      JSON.stringify({ ...message, tag: kind }),
+      { vapidDetails, TTL: ttl, timeout: 10_000 },
+    );
+    return true;
+  } catch (err) {
+    const status = (err as { statusCode?: number }).statusCode;
+    // Gone for good: the browser was uninstalled, or reminders turned off.
+    if (status === 404 || status === 410)
+      await query(`DELETE FROM push_devices WHERE endpoint = $1`, [d.endpoint]);
+    console.error(`[reminders] ${kind} not delivered:`, status ?? (err as Error).name);
+    return false;
+  }
+}
+
+/** Send this device a message now, so its owner can see that reminders arrive. */
+export async function sendTest(userId: string, endpoint: unknown): Promise<boolean> {
+  const { rows } = await query<Device>(
+    `SELECT endpoint, p256dh, auth, locale FROM push_devices WHERE user_id = $1 AND endpoint = $2`,
+    [userId, String(endpoint ?? "")],
   );
+  const d = rows[0];
+  if (!d) return false;
+  const [title, body] = WORDS[d.locale].test;
+  return deliver(d, "test", { title, body, url: "/" }, 300);
+}
+
+/** Send to every device a player has, once per kind per day. Returns how many took it. */
+async function notify(userId: string, day: string, note: Note, ttl: number): Promise<number> {
+  const { rows: devices } = await query<Device>(
+    `SELECT endpoint, p256dh, auth, locale FROM push_devices WHERE user_id = $1`,
+    [userId],
+  );
+  if (devices.length === 0) return 0;
+  // Claimed before sending: a repeat is worse than a miss.
+  const { rowCount } = await query(
+    `INSERT INTO push_sent (user_id, kind, day) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`,
+    [userId, note.kind, day],
+  );
+  if (!rowCount) return 0;
+  const took = await Promise.all(
+    devices.map((d) =>
+      deliver(d, note.kind, { ...wording(d.locale, note), url: `/?challenge=${opens(note)}` }, ttl),
+    ),
+  );
+  return took.filter(Boolean).length;
 }
 
 const shift = (day: string, by: number) => {
@@ -306,51 +391,75 @@ const shift = (day: string, by: number) => {
 /** Send whatever is due at this moment, which most of the time is nothing. */
 export async function sendDue(now = new Date()): Promise<void> {
   const { hour } = zonedParts(now.getTime());
-  const day = dailyKey(now);
   const within = ([from, to]: readonly [number, number]) => hour >= from && hour < to;
-  const untilMidnight = (24 - hour) * 3600;
+  const round = within(MORNING) ? "morning" : within(EVENING) ? "evening" : null;
+  if (!round) return;
+  const day = dailyKey(now);
+  const ttl = (24 - hour) * 3600;
+  const due = round === "morning" ? await dueThisMorning(day) : await dueTonight(day, weekKey(now));
+  let took = 0;
+  for (const [userId, note] of due) took += await notify(userId, day, note, ttl);
+  // The one trace of a round that had nothing to say, which from a phone looks
+  // exactly like one that never ran.
+  console.log(`[reminders] ${round} ${day}: ${due.length} due, ${took} delivered`);
+}
 
-  if (within(MORNING)) {
-    const holiday = holidayOfChallenge("daily", day);
-    if (!holiday) return;
-    const { rows } = await query<{ user_id: string }>(
-      `SELECT DISTINCT user_id FROM push_devices d WHERE NOT EXISTS (
-         SELECT 1 FROM daily_completions c WHERE c.user_id = d.user_id AND c.day = $1)`,
-      [day],
-    );
-    for (const { user_id } of rows)
-      await notify(user_id, day, { kind: "holiday", holiday }, untilMidnight);
-    return;
-  }
-  if (!within(EVENING)) return;
-
-  const { rows: daily } = await query<{ user_id: string }>(
-    `SELECT DISTINCT d.user_id FROM push_devices d
-       JOIN daily_completions y ON y.user_id = d.user_id AND y.day = $1::date - 1
-      WHERE NOT EXISTS (
-        SELECT 1 FROM daily_completions c WHERE c.user_id = d.user_id AND c.day = $1)`,
+/** The holiday Daily, to everyone who has not played it. */
+async function dueThisMorning(day: string): Promise<[string, Note][]> {
+  const holiday = holidayOfChallenge("daily", day);
+  if (!holiday) return [];
+  const { rows } = await query<{ user_id: string }>(
+    `SELECT DISTINCT user_id FROM push_devices d WHERE NOT EXISTS (
+       SELECT 1 FROM daily_completions c WHERE c.user_id = d.user_id AND c.day = $1)`,
     [day],
   );
-  for (const { user_id } of daily) {
-    const days = await currentDailyStreak(user_id, shift(day, -1));
-    if (days >= DAILY_STREAK)
-      await notify(user_id, day, { kind: "daily-streak", days }, untilMidnight);
-  }
+  return rows.map((r) => [r.user_id, { kind: "holiday", holiday }]);
+}
 
-  const week = weekKey(now);
-  if (day !== shift(week, 6)) return; // Sunday, the week's last day
-  const { rows: weekly } = await query<{ user_id: string }>(
-    `SELECT DISTINCT d.user_id FROM push_devices d
-       JOIN weekly_completions y ON y.user_id = d.user_id AND y.week = $1::date - 7
-      WHERE NOT EXISTS (
-        SELECT 1 FROM weekly_completions c WHERE c.user_id = d.user_id AND c.week = $1)`,
-    [week],
+/** Everyone with the Daily or any of today's Weekly attempts still to play. */
+async function dueTonight(day: string, week: string): Promise<[string, Note][]> {
+  const { rows } = await query<{
+    user_id: string;
+    daily_done: boolean;
+    week_done: boolean;
+    used: number;
+    active: boolean;
+  }>(
+    `SELECT p.user_id,
+            EXISTS (SELECT 1 FROM daily_completions c
+                     WHERE c.user_id = p.user_id AND c.day = $1) AS daily_done,
+            EXISTS (SELECT 1 FROM weekly_completions c
+                     WHERE c.user_id = p.user_id AND c.week = $2) AS week_done,
+            COALESCE((SELECT a.n FROM weekly_attempts a
+                       WHERE a.user_id = p.user_id AND a.day = $1), 0) AS used,
+            EXISTS (SELECT 1 FROM daily_completions c
+                     WHERE c.user_id = p.user_id AND c.day >= $1::date - $3::int)
+              OR EXISTS (SELECT 1 FROM weekly_attempts a
+                          WHERE a.user_id = p.user_id AND a.day >= $1::date - $3::int) AS active
+       FROM (SELECT DISTINCT user_id FROM push_devices) p`,
+    [day, week, LAPSED_DAYS],
   );
-  for (const { user_id } of weekly) {
-    const weeks = await currentWeeklyStreak(user_id, shift(week, -7));
-    if (weeks >= WEEKLY_STREAK)
-      await notify(user_id, day, { kind: "weekly-streak", weeks }, untilMidnight);
+  const { limit, per } = weeklyAllowance(week);
+  const ration = per === "day" && limit !== null ? limit : 0;
+  const sunday = day === shift(week, 6); // the week's last day
+  const due: [string, Note][] = [];
+  for (const r of rows) {
+    const daily = !r.daily_done;
+    const attempts = Math.max(0, ration - r.used);
+    if (!daily && attempts === 0) continue;
+    const days = daily ? await currentDailyStreak(r.user_id, shift(day, -1)) : 0;
+    const weeks =
+      sunday && !r.week_done ? await currentWeeklyStreak(r.user_id, shift(week, -7)) : 0;
+    const note: Evening = {
+      kind: "evening",
+      daily,
+      attempts,
+      days: days >= DAILY_STREAK ? days : 0,
+      weeks: weeks >= WEEKLY_STREAK ? weeks : 0,
+    };
+    if (r.active || note.weeks) due.push([r.user_id, note]);
   }
+  return due;
 }
 
 /**

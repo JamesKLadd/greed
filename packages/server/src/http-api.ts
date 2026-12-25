@@ -10,7 +10,7 @@ import { accountsEnabled, query } from "./db.js";
 import { growthReport, isGrowthAdmin, parseGrowthBatch, recordGrowth } from "./growth.js";
 import { sessionIsCurrent, verifySession } from "./auth.js";
 import { dailyKey, weekKey } from "@greed/core";
-import { addDevice, pushKey, removeDevice, sendDue } from "./reminders.js";
+import { addDevice, pushKey, removeDevice, sendDue, sendTest } from "./reminders.js";
 import {
   challengeKind,
   latestRecap,
@@ -275,6 +275,7 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse): Prom
     // One upload per finished solo game; generous for a marathon evening.
     "/api/stats/local": { limit: 300, windowMs: 60 * 60_000 },
     "/api/push/due": { limit: 20, windowMs: 60 * 60_000 },
+    "/api/push/test": { limit: 20, windowMs: 60 * 60_000 },
     "/api/push/device": { limit: 60, windowMs: 60 * 60_000 },
     "/api/replay": { limit: 600, windowMs: 60 * 60_000 },
     "/api/shared-run": { limit: 600, windowMs: 60 * 60_000 },
@@ -433,6 +434,10 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse): Prom
       const { id } = await requireUser(req);
       await removeDevice(id, ((await readBody(req)) as Record<string, unknown>).endpoint);
       json(res, 200, { on: false });
+    } else if (method === "POST" && path === "/api/push/test") {
+      const { id } = await requireUser(req);
+      const { endpoint } = (await readBody(req)) as Record<string, unknown>;
+      json(res, 200, { sent: await sendTest(id, endpoint) });
     } else if (method === "POST" && path === "/api/push/due") {
       // Called on a schedule by the site (api/remind.ts). Open, and safe to be:
       // see sendDue for why asking at the wrong time, or twice, does nothing.

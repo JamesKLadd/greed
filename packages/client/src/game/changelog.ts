@@ -31,6 +31,7 @@ export const RELEASES: Release[] = [
       "Watch any run on the board, and past winners' runs",
       "Watch your last Weekly run back even when it wasn't your best, and share it with a link anyone can open",
       "Turn on reminders for streaks, holiday prizes and losing first place in the Weekly",
+      "Evening reminders now come whenever your Daily or any of the day's Weekly attempts are left, and Settings can send you a test one",
       "Fixed the pause before the dice moved that gave away a bust on the last turn of a daily or weekly challenge, and made every challenge roll a little quicker",
       "If the game server fails to wake up it now restarts itself, with a message while you wait",
       "Fixed online games getting stuck when somebody dropped out during the opening roll-off",

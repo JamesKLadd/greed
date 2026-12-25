@@ -12,7 +12,10 @@ import {
 } from "@greed/core";
 
 const sent = vi.hoisted(() => ({
-  calls: [] as { endpoint: string; body: { title: string; tag: string; url: string } }[],
+  calls: [] as {
+    endpoint: string;
+    body: { title: string; body: string; tag: string; url: string };
+  }[],
   fail: 0,
 }));
 vi.mock("web-push", () => ({
@@ -30,7 +33,7 @@ const { playDailyMove } = await import("./daily.js");
 const { playWeeklyMove, weeklyStatus } = await import("./weekly.js");
 const { lastWeeklyToWatch, latestRecap, runToWatch, shareLastWeekly, sharedRun } =
   await import("./replays.js");
-const { addDevice, noteWeeklyLeader, pushKey, removeDevice, sendDue } =
+const { addDevice, noteWeeklyLeader, pushKey, removeDevice, sendDue, sendTest, wording } =
   await import("./reminders.js");
 const { statsSettled } = await import("./rollStats.js");
 
@@ -227,21 +230,82 @@ describe.skipIf(!process.env.CHALLENGE_TEST_DATABASE_URL)("extras (Postgres)", (
     const DAY = "2027-01-13";
     const EVENING = new Date("2027-01-14T01:30:00Z");
 
-    it("reminds a streak of three or more, once, and only if today is unplayed", async () => {
+    const attempts = (user: string, day: string, n: number) =>
+      query(
+        `INSERT INTO weekly_attempts VALUES ($1, $2, $3)
+         ON CONFLICT (user_id, day) DO UPDATE SET n = $3`,
+        [user, day, n],
+      );
+    const titles = () =>
+      sent.calls.map((c) => [c.endpoint.split("/").at(-1), c.body.title, c.body.url]);
+
+    it("goes out until the Daily AND every Weekly attempt are done, once a night", async () => {
+      await device(ann, "ann");
+      await played(ann, ago(1, DAY));
+      const tonight = async () => {
+        sent.calls = [];
+        await query("DELETE FROM push_sent");
+        await sendDue(EVENING);
+        await sendDue(EVENING);
+        return titles();
+      };
+      const daily = "/?challenge=daily";
+      const weekly = "/?challenge=weekly";
+      expect(await tonight()).toEqual([["ann", "Today's Daily is still waiting", daily]]);
+      expect(sent.calls[0].body.body).toContain("today's Daily and 10 Weekly attempts");
+      await attempts(ann, DAY, 10);
+      expect(await tonight()).toEqual([["ann", "Today's Daily is still waiting", daily]]);
+      expect(sent.calls[0].body.body).toBe("Play today's Daily before midnight Central.");
+      await played(ann, DAY);
+      await attempts(ann, DAY, 4);
+      expect(await tonight()).toEqual([["ann", "6 Weekly attempts left today", weekly]]);
+      await attempts(ann, DAY, 9);
+      expect(await tonight()).toEqual([["ann", "1 Weekly attempt left today", weekly]]);
+      await attempts(ann, DAY, 10);
+      expect(await tonight()).toEqual([]);
+    });
+
+    it("leads with a streak of three or more that ends tonight", async () => {
+      await device(ann, "ann");
+      await played(ann, ago(1, DAY), ago(2, DAY), ago(3, DAY));
+      await sendDue(EVENING);
+      expect(titles()[0][1]).toBe("Your 3-day streak ends tonight");
+    });
+
+    it("gives up on somebody who has not played for a week", async () => {
       await device(ann, "ann");
       await device(bob, "bob");
-      await played(ann, ago(1, DAY), ago(2, DAY), ago(3, DAY));
-      await played(bob, ago(1, DAY), ago(2, DAY));
+      await played(ann, ago(8, DAY));
+      await attempts(bob, ago(7, DAY), 1);
       await sendDue(EVENING);
-      await sendDue(EVENING);
-      expect(sent.calls.map((c) => [c.endpoint.split("/").at(-1), c.body.title])).toEqual([
-        ["ann", "Your 3-day streak ends tonight"],
-      ]);
-      sent.calls = [];
-      await query("DELETE FROM push_sent");
-      await played(ann, DAY);
-      await sendDue(EVENING);
+      expect(titles().map((c) => c[0])).toEqual(["bob"]);
+    });
+
+    it("sends a test to the player's own device, and nobody else's", async () => {
+      await device(ann, "ann");
+      const at = "https://fcm.googleapis.com/fcm/send/ann";
+      expect(await sendTest(bob, at)).toBe(false);
       expect(sent.calls).toEqual([]);
+      expect(await sendTest(ann, at)).toBe(true);
+      expect(titles()[0][1]).toBe("Reminders are working");
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      sent.fail = 410;
+      expect(await sendTest(ann, at)).toBe(false);
+    });
+
+    it("says every mix of what is left in every language", () => {
+      for (const locale of ["en", "es", "fr"] as const)
+        for (const daily of [true, false])
+          for (const n of [0, 1, 7])
+            for (const weeks of [0, 3]) {
+              if (!daily && !n) continue;
+              const note = { kind: "evening", daily, attempts: n, days: 0, weeks } as const;
+              const { title, body } = wording(locale, note);
+              expect(title.length, title).toBeGreaterThan(5);
+              expect(title.length, title).toBeLessThan(50);
+              expect(`${title} ${body}`).not.toMatch(/undefined|NaN|\b0\b/);
+              if (n === 7 && !weeks) expect(`${title} ${body}`).toContain("7");
+            }
     });
 
     it("sends nothing at any other hour, in winter or summer", async () => {
@@ -259,15 +323,16 @@ describe.skipIf(!process.env.CHALLENGE_TEST_DATABASE_URL)("extras (Postgres)", (
       }
     });
 
-    it("reminds a weekly streak on Sunday only", async () => {
+    it("leads with a weekly streak on Sunday only, however long since they played", async () => {
       await device(ann, "ann");
       for (const w of ["2027-01-04", "2026-12-28"])
         await query("INSERT INTO weekly_completions VALUES ($1, $2)", [ann, w]);
       await sendDue(new Date("2027-01-17T01:30:00Z")); // Saturday evening
       expect(sent.calls).toEqual([]);
       await sendDue(new Date("2027-01-18T01:30:00Z")); // Sunday evening
+      expect(sent.calls[0].body.title).toBe("Your 2-week streak ends tonight");
       expect(sent.calls.map((c) => [c.body.tag, c.body.url])).toEqual([
-        ["weekly-streak", "/?challenge=weekly"],
+        ["evening", "/?challenge=daily"],
       ]);
     });
 

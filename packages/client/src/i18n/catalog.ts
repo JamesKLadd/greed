@@ -565,7 +565,7 @@ export const en = {
   "push.section": "Reminders",
   "push.label": "Reminders on this device",
   "push.hint":
-    "When a streak is about to end, a holiday prize is up, or someone takes your first place in the Weekly.",
+    "Each evening, if your Daily or any Weekly attempts are left. Also for holiday prizes, and when someone takes your first place in the Weekly.",
   "push.signIn": "Sign in to turn on reminders.",
   "push.blocked":
     "Notifications are blocked for this site. Allow them in your browser’s settings first.",
@@ -573,9 +573,13 @@ export const en = {
     "On iPhone and iPad, add Greed to your Home Screen from the Share menu, then turn this on there.",
   "push.unsupported": "This device or browser can’t receive reminders.",
   "push.failed": "Couldn’t change reminders. Try again.",
+  "push.test": "Send a test reminder",
+  "push.testSent":
+    "Sent. It should appear within a few seconds. If it doesn’t, check that your phone allows notifications for Greed, then close the game completely, reopen it and try again.",
+  "push.testFailed": "Couldn’t send one. Turn reminders off and on again, then try once more.",
   "push.offerTitle": "Want a reminder to keep your streak?",
   "push.offerBody":
-    "You’re {n} days in. We’ll nudge you in the evening, only on days you haven’t played.",
+    "You’re {n} days in. We’ll nudge you in the evening if your Daily or any Weekly attempts are left.",
   "push.offerYes": "Remind me",
   "push.offerNo": "No thanks",
   "push.offerOn": "Reminders are on. You can change this in Settings.",
@@ -2151,7 +2155,7 @@ export const es: Record<MsgKey, string> = {
   "push.section": "Recordatorios",
   "push.label": "Recordatorios en este dispositivo",
   "push.hint":
-    "Cuando una racha está por terminar, hay un premio festivo en juego o alguien te quita el primer puesto del Semanal.",
+    "Cada noche, si te quedan el Diario o intentos del Semanal. También por los premios festivos y cuando alguien te quita el primer puesto del Semanal.",
   "push.signIn": "Inicia sesión para activar los recordatorios.",
   "push.blocked":
     "Las notificaciones están bloqueadas para este sitio. Permítelas primero en los ajustes del navegador.",
@@ -2159,9 +2163,14 @@ export const es: Record<MsgKey, string> = {
     "En iPhone y iPad, añade Greed a la pantalla de inicio desde el menú Compartir y actívalo allí.",
   "push.unsupported": "Este dispositivo o navegador no puede recibir recordatorios.",
   "push.failed": "No se pudieron cambiar los recordatorios. Inténtalo de nuevo.",
+  "push.test": "Enviar un recordatorio de prueba",
+  "push.testSent":
+    "Enviado. Debería aparecer en unos segundos. Si no, comprueba que el teléfono permite las notificaciones de Greed, cierra el juego del todo, ábrelo y vuelve a intentarlo.",
+  "push.testFailed":
+    "No se pudo enviar. Desactiva y vuelve a activar los recordatorios e inténtalo otra vez.",
   "push.offerTitle": "¿Quieres un recordatorio para mantener tu racha?",
   "push.offerBody":
-    "Llevas {n} días. Te avisaremos por la tarde, solo los días que no hayas jugado.",
+    "Llevas {n} días. Te avisaremos por la noche si te quedan el Diario o intentos del Semanal.",
   "push.offerYes": "Recordármelo",
   "push.offerNo": "No, gracias",
   "push.offerOn": "Recordatorios activados. Puedes cambiarlo en Ajustes.",
@@ -3729,7 +3738,7 @@ export const fr: Record<MsgKey, string> = {
   "push.section": "Rappels",
   "push.label": "Rappels sur cet appareil",
   "push.hint":
-    "Quand une série va s’arrêter, qu’un prix de fête est en jeu ou que quelqu’un vous prend la première place de l’Hebdo.",
+    "Chaque soir, s’il vous reste le Quotidien ou des essais de l’Hebdo. Aussi pour les prix de fête, et quand on vous prend la première place de l’Hebdo.",
   "push.signIn": "Connectez-vous pour activer les rappels.",
   "push.blocked":
     "Les notifications sont bloquées pour ce site. Autorisez-les d’abord dans les réglages du navigateur.",
@@ -3737,9 +3746,13 @@ export const fr: Record<MsgKey, string> = {
     "Sur iPhone et iPad, ajoutez Greed à l’écran d’accueil depuis le menu Partager, puis activez-les là.",
   "push.unsupported": "Cet appareil ou ce navigateur ne peut pas recevoir de rappels.",
   "push.failed": "Impossible de modifier les rappels. Réessayez.",
+  "push.test": "Envoyer un rappel test",
+  "push.testSent":
+    "Envoyé. Il devrait apparaître d’ici quelques secondes. Sinon, vérifiez que votre téléphone autorise les notifications de Greed, fermez complètement le jeu, rouvrez-le et réessayez.",
+  "push.testFailed": "Envoi impossible. Désactivez puis réactivez les rappels, et réessayez.",
   "push.offerTitle": "Un rappel pour garder votre série ?",
   "push.offerBody":
-    "{n} jours d’affilée. Un petit rappel le soir, seulement les jours où vous n’avez pas joué.",
+    "{n} jours d’affilée. Un petit rappel le soir s’il vous reste le Quotidien ou des essais de l’Hebdo.",
   "push.offerYes": "Me le rappeler",
   "push.offerNo": "Non merci",
   "push.offerOn": "Rappels activés. Modifiable dans les Réglages.",

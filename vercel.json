@@ -4,7 +4,7 @@
   "outputDirectory": "packages/client/dist",
   "installCommand": "npm install",
   "framework": null,
-  "functions": { "api/remind.ts": { "maxDuration": 120 } },
+  "functions": { "api/remind.ts": { "maxDuration": 300 } },
   "crons": [
     { "path": "/api/remind", "schedule": "0 0 * * *" },
     { "path": "/api/remind", "schedule": "0 1 * * *" },

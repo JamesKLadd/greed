@@ -104,6 +104,18 @@ export async function disablePush(): Promise<PushState> {
   return "off";
 }
 
+/**
+ * Ask the server to send this device one now. Registers it again first, so a
+ * device the server had lost track of is put right rather than reported.
+ */
+export async function testPush(): Promise<boolean> {
+  const sub = await subscription();
+  if (!sub) return false;
+  await register(sub);
+  const body = { endpoint: sub.endpoint };
+  return (await api<{ sent: boolean }>("/api/push/test", { auth: true, body })).sent;
+}
+
 /** Signed out: the next person to use this device must not get their reminders. */
 export function dropPush(): void {
   if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return;

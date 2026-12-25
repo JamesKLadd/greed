@@ -47,7 +47,23 @@ describe("reminders on a schedule", () => {
     expect(await remind({ fetcher: up, now, restart })).toBe("asked");
     expect(restart).not.toHaveBeenCalled();
     const stuck = vi.fn(async () => new Response("", { status: 503 }));
-    expect(await remind({ fetcher: stuck, now, restart })).toBe("unreachable");
+    const pause = async () => {};
+    expect(await remind({ fetcher: stuck, now, restart, pause })).toBe("unreachable");
     expect(restart).toHaveBeenCalledOnce();
+  });
+
+  it("asks again when Render refuses to wake the server the first time", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const now = new Date("2026-12-24T15:30:00Z");
+    const restart = vi.fn(async () => {});
+    const pause = vi.fn(async () => {});
+    const fetcher = vi
+      .fn(async () => new Response("{}"))
+      .mockResolvedValueOnce(new Response("", { status: 429 }))
+      .mockResolvedValueOnce(new Response("", { status: 429 }));
+    expect(await remind({ fetcher, now, restart, pause })).toBe("asked");
+    expect(fetcher).toHaveBeenCalledTimes(3);
+    expect(pause).toHaveBeenCalledTimes(2);
+    expect(restart).not.toHaveBeenCalled();
   });
 });

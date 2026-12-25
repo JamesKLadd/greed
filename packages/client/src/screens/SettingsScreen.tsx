@@ -4,7 +4,7 @@ import { play } from "../game/sfx.js";
 import { LOCALES, useI18n, type MsgKey } from "../i18n/i18n.js";
 import { Button, Screen } from "../ui/index.js";
 import { usageEnabled, setUsageEnabled } from "../game/growth.js";
-import { usePush, type PushState } from "../net/push.js";
+import { testPush, usePush, type PushState } from "../net/push.js";
 import { apiErrorText } from "../i18n/apiError.js";
 import { useAuth } from "../game/auth.js";
 import { isSeasonalPreference, SEASONAL_PREFERENCES } from "../game/seasonal.js";
@@ -56,6 +56,35 @@ const PUSH_HINT: Partial<Record<PushState, MsgKey>> = {
   unsupported: "push.unsupported",
 };
 
+/** A real one, on demand: the only way to know a phone lets them through. */
+function TestReminder() {
+  const { t } = useI18n();
+  const [busy, setBusy] = useState(false);
+  const [said, setSaid] = useState("");
+  return (
+    <div className="settings-test">
+      <Button
+        loading={busy}
+        onClick={() => {
+          setBusy(true);
+          setSaid("");
+          testPush()
+            .then(
+              (sent) => setSaid(t(sent ? "push.testSent" : "push.testFailed")),
+              (err: unknown) => setSaid(apiErrorText(t, err, "push.testFailed")),
+            )
+            .finally(() => setBusy(false));
+        }}
+      >
+        {t("push.test")}
+      </Button>
+      <p className="settings-row__hint" role="status">
+        {said}
+      </p>
+    </div>
+  );
+}
+
 function ReminderSetting() {
   const { t } = useI18n();
   const { status } = useAuth();
@@ -72,6 +101,7 @@ function ReminderSetting() {
         onChange={turn}
       />
       {error !== null && <p role="alert">{apiErrorText(t, error, "push.failed")}</p>}
+      {usable && state === "on" && <TestReminder />}
     </>
   );
 }
