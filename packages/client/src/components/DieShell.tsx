@@ -29,7 +29,8 @@ export function DieShell({ shape }: { shape: Exclude<DieShape, "cube"> }) {
   const uid = `ds${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
   const { silhouette, art } = SHELLS[shape](uid);
   return (
-    <svg className="die__shell" viewBox="0 0 100 100" aria-hidden="true" focusable="false">
+    // The frame has 20 units to spare on every side: see .die__shell.
+    <svg className="die__shell" viewBox="-20 -20 140 140" aria-hidden="true" focusable="false">
       <g className="die__shell-ring">{silhouette}</g>
       <g className="die__shell-edge">{silhouette}</g>
       <g className="die__shell-art">{art}</g>

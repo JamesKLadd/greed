@@ -48,13 +48,18 @@
   }
 }
 
+/* The held ring and its glow reach past the die's square, so the drawing's frame
+   does too: the shapes stay on the same 100 units, with 20 to spare all round
+   (the viewBox in DieShell.tsx). Letting them overflow a frame of the square's
+   own size is not enough: Safari cuts a filtered svg off at its frame while the
+   filter is animating, and sometimes leaves it cut, which sliced the ring off
+   held gift boxes. The spare room must not take the neighbouring die's taps. */
 .die__shell {
   position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  /* The held ring reaches a few units past the silhouette; it paints, it does
-     not take room. */
+  inset: -20%;
+  width: 140%;
+  height: 140%;
+  pointer-events: none;
   overflow: visible;
   filter: drop-shadow(0 0.04em 0.03em rgba(40, 20, 6, 0.32));
   transition: filter 0.18s ease;
