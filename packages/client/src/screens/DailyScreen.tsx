@@ -9,7 +9,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { DAILY_TURNS, dailyKey, msUntilNextDaily } from "@greed/core";
-import { useServerBack } from "../net/serverRecovery.js";
+import { useServerBack, useServerComing } from "../net/serverRecovery.js";
 import { ChallengeRun } from "../components/ChallengeRun.js";
 import { ChallengePersonalBest } from "../components/ChallengePersonalBest.js";
 import {
@@ -197,6 +197,7 @@ export function DailyScreen({
 
   // Restarted after failing to wake: pick up where the load gave out. A run on
   // screen reconciles itself (see ChallengeRun).
+  const coming = useServerComing();
   useServerBack(() => {
     if (authStatus === "authed" && error && !runView && !loading && !starting) void load();
   });
@@ -332,7 +333,12 @@ export function DailyScreen({
             </>
           ) : (
             <>
-              {error && (
+              {error && coming && (
+                <p className="daily__note" role="status">
+                  {t("online.waking")}
+                </p>
+              )}
+              {error && !coming && (
                 <div className="challenge-lobby__error">
                   <p role="alert">{error}</p>
                   <Button onClick={() => void load()} disabled={loading}>

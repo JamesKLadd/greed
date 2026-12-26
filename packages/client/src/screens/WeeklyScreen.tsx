@@ -20,7 +20,7 @@ import {
   weeklyAllowance,
   type AttemptPeriod,
 } from "@greed/core";
-import { useServerBack } from "../net/serverRecovery.js";
+import { useServerBack, useServerComing } from "../net/serverRecovery.js";
 import { ChallengeRun } from "../components/ChallengeRun.js";
 import { ChallengePersonalBest } from "../components/ChallengePersonalBest.js";
 import {
@@ -247,6 +247,7 @@ export function WeeklyScreen({ onBack, onSignIn, onFriends, onRollData }: Weekly
 
   // Restarted after failing to wake: pick up where the load gave out. A run on
   // screen reconciles itself (see ChallengeRun).
+  const coming = useServerComing();
   useServerBack(() => {
     if (authStatus !== "authed" || runView || loading || starting) return;
     if (!error && !unavailable) return;
@@ -463,7 +464,12 @@ export function WeeklyScreen({ onBack, onSignIn, onFriends, onRollData }: Weekly
             )}
           </div>
 
-          {error && (
+          {error && coming && (
+            <p className="daily__note" role="status">
+              {t("online.waking")}
+            </p>
+          )}
+          {error && !coming && (
             <div className="challenge-lobby__error" role="alert">
               <p>{error}</p>
               <Button variant="ghost" disabled={loading || starting} onClick={() => void load()}>

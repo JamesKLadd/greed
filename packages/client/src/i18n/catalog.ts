@@ -691,6 +691,8 @@ export const en = {
   "online.err.wait": "Wait {s}s before making another room.",
   "online.err.unreachable": "Can’t reach the game server. Try again in a moment.",
   "online.err.elsewhere": "This game was opened in another tab, so it is being played there.",
+  "server.waking":
+    "The game server was asleep and is waking up. This will load by itself, usually within a minute.",
   "server.restarting":
     "The game server got stuck, so it’s being restarted. About two minutes — no need to reload.",
   "server.back": "The game server is back.",
@@ -2284,6 +2286,8 @@ export const es: Record<MsgKey, string> = {
   "online.err.unreachable":
     "No se puede conectar con el servidor del juego. Inténtalo de nuevo en un momento.",
   "online.err.elsewhere": "Esta partida se ha abierto en otra pestaña y se está jugando allí.",
+  "server.waking":
+    "El servidor del juego estaba dormido y se está despertando. Se cargará solo, normalmente en menos de un minuto.",
   "server.restarting":
     "El servidor del juego se ha atascado y se está reiniciando. Unos dos minutos; no hace falta recargar.",
   "server.back": "El servidor del juego ha vuelto.",
@@ -3868,6 +3872,8 @@ export const fr: Record<MsgKey, string> = {
   "online.err.wait": "Attendez {s} s avant de créer un autre salon.",
   "online.err.unreachable": "Impossible de joindre le serveur de jeu. Réessayez dans un instant.",
   "online.err.elsewhere": "Cette partie a été ouverte dans un autre onglet et s'y poursuit.",
+  "server.waking":
+    "Le serveur de jeu était en veille et se réveille. Le chargement se fera tout seul, en général en moins d’une minute.",
   "server.restarting":
     "Le serveur de jeu s'est bloqué et redémarre. Environ deux minutes ; inutile de recharger.",
   "server.back": "Le serveur de jeu est de retour.",

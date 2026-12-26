@@ -1331,6 +1331,8 @@
    At the top, clear of the toasts and of every screen's own buttons. */
 .server-recovery {
   position: fixed;
+  /* It can stay a while, over the way home: read it, tap through it. */
+  pointer-events: none;
   z-index: 45;
   top: max(12px, calc(env(safe-area-inset-top) + 8px));
   left: 50%;

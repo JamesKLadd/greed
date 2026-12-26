@@ -58,6 +58,7 @@ describe("deciding to restart the server", () => {
       [[stuck, ok], "up"],
       [[() => new Response("", { status: 502 })], "down"],
       [[() => new Response("", { status: 503 })], "down"],
+      [[() => new Response("", { status: 429 })], "waking"],
       [[slow], "waking"],
     ] as const) {
       const s = await setup(...health);
@@ -104,18 +105,103 @@ describe("the game's side", () => {
     vi.unstubAllEnvs();
   });
 
-  it("asks once for a burst of failures, and asks nothing while offline", async () => {
-    const fetched = vi.fn(async (_url: string) => Response.json({ status: "down" }));
-    vi.stubGlobal("fetch", fetched);
-    const { reportUnreachable } = await import("./serverRecovery.js");
+  /** The site's verdict, and whether the server answers, as they change. */
+  function world(site: () => string | null, up: () => boolean) {
+    const asked = { site: 0, server: 0 };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        if (url.endsWith("/health")) {
+          asked.server += 1;
+          if (up()) return new Response("ok");
+        } else {
+          asked.site += 1;
+          const status = site();
+          if (status) return Response.json({ status });
+        }
+        throw new TypeError("Load failed");
+      }),
+    );
+    return asked;
+  }
+  /** What the banner has said, in order. */
+  async function watch() {
+    const mod = await import("./serverRecovery.js");
+    const said: string[] = [];
+    const back = vi.fn();
+    mod.onRecovery((s) => said.push(s), back);
+    return { report: mod.reportUnreachable, said, back };
+  }
+
+  it("keeps knocking on a server that turned the first request away", async () => {
+    let up = false;
+    const asked = world(
+      () => "waking",
+      () => up,
+    );
+    const { report, said, back } = await watch();
+    for (let i = 0; i < 5; i++) report(); // a screen's worth of failures at once
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(said).toEqual(["waking"]);
+    expect(asked.site).toBe(1);
+    expect(asked.server).toBeGreaterThan(3);
+    up = true;
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(said).toEqual(["waking", "back"]);
+    expect(back).toHaveBeenCalledOnce();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(said).toEqual(["waking", "back", "idle"]);
+  });
+
+  it("says so when it turns out to need a restart", async () => {
+    let site = "waking";
+    world(
+      () => site,
+      () => false,
+    );
+    const { report, said } = await watch();
+    report();
+    await vi.advanceTimersByTimeAsync(5_000);
+    site = "restarting";
+    await vi.advanceTimersByTimeAsync(40_000);
+    expect(said).toEqual(["waking", "restarting"]);
+    site = "waking"; // mid-restart, which is still a restart
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(said).toEqual(["waking", "restarting"]);
+  });
+
+  it("mends a passing blip without a word, and gives up on a server that stays away", async () => {
+    let up = true;
+    world(
+      () => "up",
+      () => up,
+    );
+    const { report, said, back } = await watch();
+    report();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(back).toHaveBeenCalledOnce();
+    expect(said).toEqual([]);
+    up = false;
+    await vi.advanceTimersByTimeAsync(15_000);
+    report();
+    await vi.advanceTimersByTimeAsync(4 * 60_000);
+    expect(said).toEqual(["waking", "idle"]);
+  });
+
+  it("leaves the player's own lost connection alone", async () => {
+    const asked = world(
+      () => null,
+      () => false,
+    );
+    const { report, said } = await watch();
     vi.stubGlobal("navigator", { onLine: false });
-    reportUnreachable();
-    expect(fetched).not.toHaveBeenCalled();
+    report();
+    expect(asked.site).toBe(0);
     vi.stubGlobal("navigator", { onLine: true });
-    for (let i = 0; i < 5; i++) reportUnreachable();
-    await vi.advanceTimersByTimeAsync(1000);
-    reportUnreachable();
-    expect(fetched.mock.calls.map(([url]) => url)).toEqual(["/api/wake-server"]);
+    report();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(asked).toEqual({ site: 1, server: 0 });
+    expect(said).toEqual([]);
   });
 
   it("asks the site by name from the desktop build", async () => {

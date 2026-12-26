@@ -45,7 +45,12 @@ export async function probe(fetcher: typeof fetch = fetch): Promise<ServerHealth
       signal: AbortSignal.timeout(PROBE_MS),
     });
     if (res.ok) return "up";
-    return (res.headers.get("x-render-routing") ?? "").includes("wake-error") ? "stuck" : "down";
+    const routing = res.headers.get("x-render-routing") ?? "";
+    if (routing.includes("wake-error")) return "stuck";
+    // On record, because Render documents none of these.
+    console.error("[wake] the server answered", res.status, routing);
+    // Turned away without being woken. Asking again gets in; a redeploy is no help.
+    return res.status === 429 ? "waking" : "down";
   } catch (err) {
     // Render holds a request while the server starts, for longer than we wait.
     return (err as Error).name === "TimeoutError" ? "waking" : "down";

@@ -34,6 +34,7 @@ export const RELEASES: Release[] = [
       "Evening reminders now come whenever your Daily or any of the day's Weekly attempts are left, and Settings can send you a test one",
       "Fixed the pause before the dice moved that gave away a bust on the last turn of a daily or weekly challenge, and made every challenge roll a little quicker",
       "If the game server fails to wake up it now restarts itself, with a message while you wait",
+      "If the game server is asleep and slow to answer, the game now keeps trying and loads by itself instead of showing an error",
       "Fixed online games getting stuck when somebody dropped out during the opening roll-off",
       "Fixed bots playing your turns after your connection dropped and came back",
       "Fixed several other online problems: rematches that never started, empty seats blocking the lobby, and being unable to join a game after watching one",

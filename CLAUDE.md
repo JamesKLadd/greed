@@ -284,6 +284,10 @@ build on every push. Node 20.
   `RENDER_DEPLOY_HOOK_URL` on Vercel (Production); without it nothing is
   restarted. Never turn it into a timer: a timer that checks the server keeps it
   awake.
+  More often Render just turns the first requests away from a sleeping server (a
+  429, or a request held open) without starting it. No redeploy helps; asking
+  again does, so the client polls `/health`, says the server is waking, and
+  reloads the failed screen through `useServerBack`.
 - **Database → Neon Postgres.** Credentials only in the gitignored `.env.local`
   and in Render's env. `migrate()` runs on the server's boot and is idempotent,
   so schema changes land with the deploy that carries them.

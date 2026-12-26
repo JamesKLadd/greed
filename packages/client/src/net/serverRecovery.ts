@@ -1,34 +1,40 @@
 /**
  * What the game does when it cannot reach the server.
  *
- * Render occasionally fails to wake the sleeping server and then refuses every
- * request until it is redeployed. `/api/wake-server` on the site's own host can
- * tell that failure from an ordinary one and start the redeploy; this asks it
- * to, tells the player what is going on, and lets the screens that failed know
- * when to try again.
+ * The server sleeps when nobody is playing, and Render wakes it badly in two
+ * ways. Sometimes it turns the first requests away without starting it, and
+ * asking again is all it takes. Occasionally the start itself fails, and then
+ * every request is refused until it is redeployed; `/api/wake-server` on the
+ * site's own host can tell that apart and start the redeploy.
  *
- * Only a RESTART is announced. Being offline, or a server that is merely slow
- * to wake, already has its own message wherever it was noticed.
+ * Either way this says what is going on, keeps asking, and lets the screens
+ * that failed know when to try again. The first kind used to be left alone as
+ * "merely slow to wake", which left a player looking at an error on a server
+ * nothing was waking.
  */
 
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { SERVER_URL } from "../game/online.js";
 
-export type RecoveryState = "idle" | "restarting" | "back";
+export type RecoveryState = "idle" | "waking" | "restarting" | "back";
 
 const HEALTH_URL = SERVER_URL.replace(/^ws/, "http").replace(/\/+$/, "") + "/health";
 const SITE = "https://playgreed.vercel.app";
 
-/** Don't ask about the same outage more than this often. */
-const ASK_AGAIN_MS = 30_000;
-const POLL_MS = 6_000;
-/** A redeploy takes about two minutes; past this something else is wrong. */
-const GIVE_UP_MS = 6 * 60_000;
+/** Don't look into another failure this soon after the last. */
+const AGAIN_MS = 10_000;
+const POLL_MS = 4_000;
+/** How often to have the site look again for the kind of failure only it can fix. */
+const ASK_SITE_MS = 30_000;
+/** A sleeping server is up in about half a minute, a redeployed one in two. */
+const GIVE_UP_MS = { waking: 3 * 60_000, restarting: 6 * 60_000 };
+/** Render can hold a request open without ever starting the server. */
+const ANSWER_MS = 15_000;
 const BACK_MS = 6_000;
 
 let state: RecoveryState = "idle";
 let running = false;
-let askedAt = -Infinity;
+let lookedAt = -Infinity;
 const watchers = new Set<() => void>();
 const returns = new Set<() => void>();
 
@@ -45,35 +51,57 @@ function wakeUrl(): string {
   return `${web ? "" : SITE}/api/wake-server`;
 }
 
+/** What the site makes of the server; "offline" when not even the site answers. */
 async function serverStatus(): Promise<string> {
+  let res: Response;
   try {
-    const res = await fetch(wakeUrl(), { cache: "no-store" });
-    return res.ok ? (((await res.json()) as { status?: string }).status ?? "down") : "down";
+    res = await fetch(wakeUrl(), { cache: "no-store" });
+  } catch {
+    return "offline";
+  }
+  try {
+    return ((await res.json()) as { status?: string }).status ?? "down";
   } catch {
     return "down";
   }
 }
 
+/** Asked from here, not through the site: it is this player's requests that must get in. */
 async function answering(): Promise<boolean> {
+  const stop = new AbortController();
+  const timer = setTimeout(() => stop.abort(), ANSWER_MS);
   try {
-    return (await fetch(HEALTH_URL, { cache: "no-store" })).ok;
+    return (await fetch(HEALTH_URL, { cache: "no-store", signal: stop.signal })).ok;
   } catch {
     return false;
+  } finally {
+    clearTimeout(timer);
   }
 }
 
 async function recover(): Promise<void> {
-  if ((await serverStatus()) !== "restarting") return;
-  set("restarting");
+  let status = await serverStatus();
+  // The player's own connection, which has its message already.
+  if (status === "offline") return;
   const started = Date.now();
-  while (Date.now() - started < GIVE_UP_MS) {
+  let asked = started;
+  for (;;) {
+    if (await answering()) break;
+    const next = status === "restarting" || state === "restarting" ? "restarting" : "waking";
+    if (next !== state) set(next);
+    if (Date.now() - started > GIVE_UP_MS[next]) return set("idle");
     await wait(POLL_MS);
-    if (!(await answering())) continue;
-    set("back");
-    for (const retry of [...returns]) retry();
-    await wait(BACK_MS);
-    break;
+    if (Date.now() - asked >= ASK_SITE_MS) {
+      asked = Date.now();
+      status = await serverStatus();
+    }
   }
+  // A passing blip was never announced, so neither is its end.
+  const announced = state !== "idle";
+  if (announced) set("back");
+  for (const retry of [...returns]) retry();
+  if (!announced) return;
+  await wait(BACK_MS);
   set("idle");
 }
 
@@ -82,12 +110,18 @@ export function reportUnreachable(): void {
   if (running || typeof navigator === "undefined" || navigator.onLine === false) return;
   // A server on this machine is a developer's, and theirs to start.
   if (/^wss?:\/\/(localhost|127\.|\[::1\])/.test(SERVER_URL)) return;
-  if (Date.now() - askedAt < ASK_AGAIN_MS) return;
-  askedAt = Date.now();
+  if (Date.now() - lookedAt < AGAIN_MS) return;
   running = true;
   void recover().finally(() => {
     running = false;
+    lookedAt = Date.now();
   });
+}
+
+/** Follow it outside React: each change of state, and each time to try again. */
+export function onRecovery(changed: (now: RecoveryState) => void, retry: () => void): void {
+  watchers.add(() => changed(state));
+  returns.add(retry);
 }
 
 export function useServerRecovery(): RecoveryState {
@@ -100,7 +134,13 @@ export function useServerRecovery(): RecoveryState {
   );
 }
 
-/** Run `retry` once the server is back after a restart. Always the latest one. */
+/** True while the server is on its way, when a failure it caused is not worth showing. */
+export function useServerComing(): boolean {
+  const now = useServerRecovery();
+  return now === "waking" || now === "restarting";
+}
+
+/** Run `retry` once the server answers again. Always the latest one. */
 export function useServerBack(retry: () => void): void {
   const latest = useRef(retry);
   latest.current = retry;
