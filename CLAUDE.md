@@ -254,8 +254,8 @@ build on every push. Node 20.
   web push. One evening message until the Daily AND all of the day's Weekly
   attempts are done, titled with the most urgent thing (a 3+ day streak, a 2+
   week streak on Sunday), and none after 7 days without playing; the holiday
-  Daily in the morning; losing first place in the weekly when it happens. Each
-  kind at most once a day (`push_sent`). The server sleeps, so
+  Daily in the morning; losing first place in the weekly EVERY time it happens.
+  The other two go at most once a day (`push_sent`). The server sleeps, so
   Vercel's schedule calls `api/remind.ts`, which wakes it; `sendDue` alone
   decides what is due, which is why `/api/push/due` needs no password. Vercel's
   free plan runs a job once a day, at some point in its hour, in UTC: hence one

@@ -360,6 +360,25 @@ describe.skipIf(!process.env.CHALLENGE_TEST_DATABASE_URL)("extras (Postgres)", (
       expect(sent.calls).toHaveLength(1);
     });
 
+    it("tells them every time, however often the lead changes hands in a day", async () => {
+      await device(ann, "ann");
+      await device(bob, "bob");
+      const scores = new Map([1, 2, 3, 4, 5, 6, 7, 8].map((seed) => [scoreOf(seed), seed]));
+      const rising = [...scores].sort(([a], [b]) => a - b).map(([, seed]) => seed);
+      rising.splice(0, rising.length - 5);
+      expect(rising).toHaveLength(5);
+      for (const [i, seed] of rising.entries()) {
+        await playWeekly(i % 2 ? bob : ann, seed);
+        await statsSettled();
+      }
+      expect(sent.calls.map((c) => c.endpoint.split("/").at(-1))).toEqual([
+        "ann",
+        "bob",
+        "ann",
+        "bob",
+      ]);
+    });
+
     it("forgets a device that is gone, keeps one that is only failing", async () => {
       await device(ann, "ann");
       await played(ann, ago(1, DAY), ago(2, DAY), ago(3, DAY));

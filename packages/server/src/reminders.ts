@@ -4,8 +4,8 @@
  *
  * Only to devices whose owner turned them on, and never twice: the evening one
  * is a single message naming whatever is unfinished (the Daily, Weekly attempts
- * or both), silent once everything is done, and each kind goes to a player at
- * most once a day however many times it is asked for.
+ * or both), silent once everything is done, and the evening and holiday ones go
+ * to a player at most once a day however many times they are asked for.
  *
  * This server is usually asleep in the evening, so it cannot keep the time. The
  * site's host does (api/remind.ts, on a schedule), and calls `sendDue`, which
@@ -361,19 +361,32 @@ export async function sendTest(userId: string, endpoint: unknown): Promise<boole
   return deliver(d, "test", { title, body, url: "/" }, 300);
 }
 
-/** Send to every device a player has, once per kind per day. Returns how many took it. */
-async function notify(userId: string, day: string, note: Note, ttl: number): Promise<number> {
+/**
+ * Send to every device a player has. Returns how many took it.
+ *
+ * With `onceOn`, at most once per kind on that day, for the rounds that are
+ * asked for more than once. Being passed has no such limit: it is news each
+ * time it happens, and the leader changing is already seen only once.
+ */
+async function notify(
+  userId: string,
+  note: Note,
+  ttl: number,
+  onceOn: string | null,
+): Promise<number> {
   const { rows: devices } = await query<Device>(
     `SELECT endpoint, p256dh, auth, locale FROM push_devices WHERE user_id = $1`,
     [userId],
   );
   if (devices.length === 0) return 0;
-  // Claimed before sending: a repeat is worse than a miss.
-  const { rowCount } = await query(
-    `INSERT INTO push_sent (user_id, kind, day) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`,
-    [userId, note.kind, day],
-  );
-  if (!rowCount) return 0;
+  if (onceOn !== null) {
+    // Claimed before sending: a repeat is worse than a miss.
+    const { rowCount } = await query(
+      `INSERT INTO push_sent (user_id, kind, day) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`,
+      [userId, note.kind, onceOn],
+    );
+    if (!rowCount) return 0;
+  }
   const took = await Promise.all(
     devices.map((d) =>
       deliver(d, note.kind, { ...wording(d.locale, note), url: `/?challenge=${opens(note)}` }, ttl),
@@ -398,7 +411,7 @@ export async function sendDue(now = new Date()): Promise<void> {
   const ttl = (24 - hour) * 3600;
   const due = round === "morning" ? await dueThisMorning(day) : await dueTonight(day, weekKey(now));
   let took = 0;
-  for (const [userId, note] of due) took += await notify(userId, day, note, ttl);
+  for (const [userId, note] of due) took += await notify(userId, note, ttl, day);
   // The one trace of a round that had nothing to say, which from a phone looks
   // exactly like one that never ran.
   console.log(`[reminders] ${round} ${day}: ${due.length} due, ${took} delivered`);
@@ -468,7 +481,7 @@ async function dueTonight(day: string, week: string): Promise<[string, Note][]> 
  * Run after the move that ended the attempt has been answered, never before —
  * see `settle` in weekly.ts for what a slower last move gives away.
  */
-export async function noteWeeklyLeader(week: string, now = new Date()): Promise<void> {
+export async function noteWeeklyLeader(week: string): Promise<void> {
   const { rows: top } = await query<{ user_id: string; username: string }>(
     `SELECT r.user_id, u.username FROM (
        SELECT user_id FROM weekly_runs WHERE week = $1 AND score > 0
@@ -487,6 +500,7 @@ export async function noteWeeklyLeader(week: string, now = new Date()): Promise<
     [week, leader.user_id],
   );
   const before = rows[0]?.before;
-  if (before && before !== leader.user_id)
-    await notify(before, dailyKey(now), { kind: "lead", name: leader.username }, 12 * 3600);
+  if (!before || before === leader.user_id) return;
+  const took = await notify(before, { kind: "lead", name: leader.username }, 12 * 3600, null);
+  console.log(`[reminders] new weekly leader: told the last one on ${took} device(s)`);
 }
